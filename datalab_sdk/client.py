@@ -61,13 +61,9 @@ from datalab_sdk.models import (
     FormFieldsResult,
     AgentOptions,
     AgentResult,
-    ExtractionSchemaSuggestions,
-    Workflow,
-    WorkflowStep,
-    WorkflowExecution,
-    InputConfig,
     UploadedFileMetadata,
     ExtractionSchema,
+    ExtractionSchemaSuggestions,
     PipelineProcessor,
     PipelineConfig,
     PipelineVersion,
@@ -265,16 +261,15 @@ def _api_error_from_body(
     return error
 
 
-_WORKFLOWS_REMOVED_MESSAGE = (
-    "The Datalab Workflows API (/api/v1/workflows) was removed and its "
-    "endpoints no longer respond. Use pipelines instead: create_pipeline(), "
-    "run_pipeline() and get_pipeline_execution(). This SDK method will be "
-    "removed in a future version."
-)
-
-
-def _warn_workflows_removed() -> None:
-    warnings.warn(_WORKFLOWS_REMOVED_MESSAGE, DeprecationWarning, stacklevel=3)
+def _warn_custom_processor_management(name: str) -> None:
+    """The /api/v1/custom_processors management routes are deprecated, and their sunset date has passed."""
+    warnings.warn(
+        f"{name}() uses the deprecated /api/v1/custom_processors routes, whose sunset "
+        "date (2026-10-31) has passed; they can stop responding without further notice. "
+        "Run processors with run_agent(). This method will be removed in a future version.",
+        DeprecationWarning,
+        stacklevel=3,
+    )
 
 
 def _warn_eval_renamed(old: str, new: str) -> None:
@@ -1858,376 +1853,6 @@ class AsyncDatalabClient:
         """
         return await self._make_request("DELETE", f"/api/v1/results/{request_id}")
 
-    # Workflow methods
-    async def create_workflow(
-        self,
-        name: str,
-        steps: list[WorkflowStep],
-    ) -> Workflow:
-        """
-        Create a new workflow
-
-        .. deprecated::
-            The API removed the Workflows API. Use pipelines instead.
-
-        Args:
-            name: Name of the workflow
-            steps: List of workflow steps
-
-        Returns:
-            Workflow object with ID and metadata
-        """
-        _warn_workflows_removed()
-        workflow_data = {
-            "name": name,
-            "steps": [step.to_dict() for step in steps],
-        }
-
-        response = await self._make_request(
-            "POST",
-            "/api/v1/workflows/workflows",
-            json=workflow_data,
-        )
-
-        # Parse response into Workflow object
-        workflow_steps = [
-            WorkflowStep(
-                unique_name=step["unique_name"],
-                settings=step["settings"],
-                depends_on=step.get("depends_on", []),
-                id=step.get("id"),
-            )
-            for step in response.get("steps", [])
-        ]
-
-        return Workflow(
-            id=response.get("id"),
-            name=response["name"],
-            team_id=response["team_id"],
-            steps=workflow_steps,
-            created=response.get("created"),
-            updated=response.get("updated"),
-        )
-
-    async def get_workflow(self, workflow_id: int) -> Workflow:
-        """
-        Get a workflow by ID
-
-        .. deprecated::
-            The API removed the Workflows API. Use pipelines instead.
-
-        Args:
-            workflow_id: ID of the workflow to retrieve
-
-        Returns:
-            Workflow object
-        """
-        _warn_workflows_removed()
-        response = await self._make_request(
-            "GET",
-            f"/api/v1/workflows/workflows/{workflow_id}",
-        )
-
-        workflow_steps = [
-            WorkflowStep(
-                step_key=step["step_key"],
-                unique_name=step["unique_name"],
-                settings=step["settings"],
-                depends_on=step.get("depends_on", []),
-                id=step.get("id"),
-                version=step.get("version"),
-                name=step.get("name"),
-            )
-            for step in response.get("steps", [])
-        ]
-
-        return Workflow(
-            id=response.get("id"),
-            name=response["name"],
-            team_id=response["team_id"],
-            steps=workflow_steps,
-            created=response.get("created"),
-            updated=response.get("updated"),
-        )
-
-    async def get_step_types(self) -> dict:
-        """
-        Get all available workflow step types
-
-        .. deprecated::
-            The API removed the Workflows API. Use pipelines instead.
-
-        Returns:
-            Dictionary containing step_types list with their schemas
-        """
-        _warn_workflows_removed()
-        response = await self._make_request(
-            "GET",
-            "/api/v1/workflows/step-types",
-        )
-        return response
-
-    async def list_workflows(self) -> list[Workflow]:
-        """
-        List all workflows for the authenticated user's team
-
-        .. deprecated::
-            The API removed the Workflows API. Use pipelines instead.
-
-        Returns:
-            List of Workflow objects
-        """
-        _warn_workflows_removed()
-        response = await self._make_request(
-            "GET",
-            "/api/v1/workflows/workflows",
-        )
-
-        workflows = []
-        for workflow_data in response.get("workflows", []):
-            workflow_steps = [
-                WorkflowStep(
-                    step_key=step["step_key"],
-                    unique_name=step["unique_name"],
-                    settings=step["settings"],
-                    depends_on=step.get("depends_on", []),
-                    id=step.get("id"),
-                    version=step.get("version"),
-                    name=step.get("name"),
-                )
-                for step in workflow_data.get("steps", [])
-            ]
-
-            workflows.append(
-                Workflow(
-                    id=workflow_data.get("id"),
-                    name=workflow_data["name"],
-                    team_id=workflow_data["team_id"],
-                    steps=workflow_steps,
-                    created=workflow_data.get("created"),
-                    updated=workflow_data.get("updated"),
-                )
-            )
-
-        return workflows
-
-    async def delete_workflow(self, workflow_id: int) -> Dict[str, Any]:
-        """
-        Delete a workflow definition
-
-        .. deprecated::
-            The API removed the Workflows API. Use pipelines instead.
-
-        Args:
-            workflow_id: ID of the workflow to delete
-
-        Returns:
-            Dictionary containing:
-                - success: Whether the deletion was successful
-                - message: Confirmation message
-
-        Raises:
-            DatalabAPIError: If workflow has executions or cannot be deleted
-        """
-        _warn_workflows_removed()
-        response = await self._make_request(
-            "DELETE",
-            f"/api/v1/workflows/workflows/{workflow_id}",
-        )
-
-        return {
-            "success": response.get("success", True),
-            "message": response.get(
-                "message", f"Workflow {workflow_id} deleted successfully"
-            ),
-        }
-
-    async def execute_workflow(
-        self,
-        workflow_id: int,
-        input_config: InputConfig,
-    ) -> WorkflowExecution:
-        """
-        Trigger a workflow execution
-
-        .. deprecated::
-            The API removed the Workflows API. Use pipelines instead.
-
-        Args:
-            workflow_id: ID of the workflow to execute
-            input_config: Input configuration for the workflow
-
-        Returns:
-            WorkflowExecution object with initial status (typically "processing")
-            Use get_execution_status() to check completion status
-        """
-        _warn_workflows_removed()
-        execution_data = {
-            "input_config": input_config.to_dict(),
-        }
-
-        response = await self._make_request(
-            "POST",
-            f"/api/v1/workflows/workflows/{workflow_id}/execute",
-            json=execution_data,
-        )
-
-        execution_id = response.get("execution_id") or response.get("id")
-
-        if not execution_id:
-            raise DatalabAPIError("No execution ID returned from API")
-
-        # Return initial execution status without polling
-        return WorkflowExecution(
-            id=execution_id,
-            workflow_id=workflow_id,
-            status=response.get("status", "processing"),
-            input_config=input_config.to_dict(),
-            success=response.get("success", True),
-            steps=response.get("results"),
-            error=response.get("error"),
-            created=response.get("created"),
-            updated=response.get("updated"),
-        )
-
-    async def get_execution_status(
-        self,
-        execution_id: int,
-        max_polls: int = 1,
-        poll_interval: int = 1,
-        download_results: bool = False,
-    ) -> WorkflowExecution:
-        """
-        Get the status of a workflow execution, optionally polling until completion
-
-        .. deprecated::
-            The API removed the Workflows API. Use pipelines instead.
-
-        Args:
-            execution_id: ID of the execution to check
-            max_polls: Maximum number of polling attempts (default: 1 for single check)
-            poll_interval: Seconds between polling attempts (default: 1)
-            download_results: If True, download results from presigned URLs (default: False)
-
-        Returns:
-            WorkflowExecution object with current status and results.
-            Results will contain presigned URLs or downloaded data depending on download_results flag.
-        """
-        _warn_workflows_removed()
-        for i in range(max_polls):
-            response = await self._make_request(
-                "GET",
-                f"/api/v1/workflows/executions/{execution_id}",
-            )
-
-            status = response.get("status", "unknown").upper()
-
-            # API returns step results with presigned URLs
-            steps_data = response.get("steps", {})
-
-            # Optionally download results from presigned URLs
-            if download_results and steps_data and status == "COMPLETED":
-                steps = await self._download_step_results(steps_data)
-            else:
-                # Keep the raw step data with URLs
-                steps = steps_data
-
-            # Determine success based on status
-            success = status == "COMPLETED"
-            error = response.get("error")
-
-            # If any step failed, extract error from nested structure
-            if status == "FAILED" or not success:
-                failed_steps = []
-                for step_name, step_info in steps_data.items():
-                    for file_key, file_step_data in step_info.items():
-                        if (
-                            isinstance(file_step_data, dict)
-                            and file_step_data.get("status") == "FAILED"
-                        ):
-                            failed_steps.append(f"{step_name}[{file_key}]")
-                if failed_steps and not error:
-                    error = f"Step(s) failed: {', '.join(failed_steps)}"
-
-            execution = WorkflowExecution(
-                id=response.get("execution_id") or response.get("id") or execution_id,
-                workflow_id=response["workflow_id"],
-                status=status,
-                input_config=response.get("input_config", {}),
-                success=success,
-                steps=steps,
-                error=error,
-                created=response.get("created"),
-                updated=response.get("updated"),
-            )
-
-            # If complete or failed, return immediately
-            if status in ("COMPLETED", "FAILED"):
-                return execution
-
-            # Continue polling if in progress or pending
-            if i < max_polls - 1:
-                await asyncio.sleep(poll_interval)
-
-        # Return the last status even if not complete (after max_polls)
-        return execution
-
-    async def _download_step_results(self, steps_data: dict) -> dict:
-        """
-        Download results from presigned URLs for each step
-
-        Args:
-            steps_data: Dictionary of step data with nested structure:
-                       step_name -> file_id/aggregated -> step_data
-
-        Returns:
-            Dictionary with downloaded results for each step
-        """
-        results = {}
-
-        for step_name, step_info in steps_data.items():
-            results[step_name] = {}
-
-            # Iterate through file_ids/aggregated keys
-            for file_key, file_step_data in step_info.items():
-                if isinstance(file_step_data, dict):
-                    output_url = file_step_data.get("output_url")
-                    if output_url:
-                        try:
-                            # Download from presigned URL
-                            async with aiohttp.ClientSession() as session:
-                                async with session.get(output_url) as resp:
-                                    if resp.status == 200:
-                                        content_type = resp.headers.get(
-                                            "Content-Type", ""
-                                        )
-                                        if "json" in content_type:
-                                            downloaded_data = await resp.json()
-                                        else:
-                                            downloaded_data = await resp.text()
-                                        # Merge downloaded data with metadata
-                                        results[step_name][file_key] = {
-                                            **file_step_data,
-                                            "downloaded_data": downloaded_data,
-                                        }
-                                    else:
-                                        results[step_name][file_key] = {
-                                            **file_step_data,
-                                            "error": f"Failed to download: HTTP {resp.status}",
-                                        }
-                        except Exception as e:
-                            results[step_name][file_key] = {
-                                **file_step_data,
-                                "error": f"Download failed: {str(e)}",
-                            }
-                    else:
-                        # Keep the step info if no URL available
-                        results[step_name][file_key] = file_step_data
-                else:
-                    results[step_name][file_key] = file_step_data
-
-        return results
-
     async def _upload_single_file(
         self,
         file_path: Union[str, Path],
@@ -2441,7 +2066,7 @@ class AsyncDatalabClient:
         Get metadata for an uploaded file
 
         Args:
-            file_id: File ID (integer or hashid string)
+            file_id: The integer file_id from upload_files() or list_files(); a hashid is not accepted
 
         Returns:
             UploadedFileMetadata object with file information
@@ -2470,7 +2095,7 @@ class AsyncDatalabClient:
         Generate presigned URL for downloading a file
 
         Args:
-            file_id: File ID (integer or hashid string)
+            file_id: The integer file_id from upload_files() or list_files(); a hashid is not accepted
             expires_in: URL expiry time in seconds (default: 3600, max: 86400)
 
         Returns:
@@ -2507,7 +2132,7 @@ class AsyncDatalabClient:
         Removes the file from both storage and the database.
 
         Args:
-            file_id: File ID (integer or hashid string)
+            file_id: The integer file_id from upload_files() or list_files(); a hashid is not accepted
 
         Returns:
             Dictionary containing:
@@ -3041,9 +2666,66 @@ class AsyncDatalabClient:
             progress_percent=data.get("progress_percent"),
         )
 
-    # --- Custom Processor Management methods ---
+    # --- Custom Processor Management methods (deprecated) ---
+    # The /api/v1/custom_processors routes are deprecated; the public methods warn
+    # and call the private implementations below, which the sync client shares.
 
     async def list_custom_processors(
+        self,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> Dict[str, Any]:
+        """Deprecated: list custom processors for your team.
+
+        Args:
+            limit: Maximum number to return (default: 50)
+            offset: Offset for pagination (default: 0)
+        """
+        _warn_custom_processor_management("list_custom_processors")
+        return await self._list_custom_processors(limit=limit, offset=offset)
+
+    async def get_custom_processor_status(self, lookup_key: str) -> Dict[str, Any]:
+        """Deprecated: check the status of a custom processor request.
+
+        Args:
+            lookup_key: The lookup key returned when the processor was submitted
+        """
+        _warn_custom_processor_management("get_custom_processor_status")
+        return await self._get_custom_processor_status(lookup_key)
+
+    async def list_custom_processor_versions(self, processor_id: str) -> Dict[str, Any]:
+        """Deprecated: list the versions of a custom processor.
+
+        Args:
+            processor_id: Processor ID (cp_XXXXX)
+        """
+        _warn_custom_processor_management("list_custom_processor_versions")
+        return await self._list_custom_processor_versions(processor_id)
+
+    async def set_active_processor_version(
+        self,
+        processor_id: str,
+        version: int,
+    ) -> Dict[str, Any]:
+        """Deprecated: set the active version of a custom processor.
+
+        Args:
+            processor_id: Processor ID (cp_XXXXX)
+            version: Version number to activate
+        """
+        _warn_custom_processor_management("set_active_processor_version")
+        return await self._set_active_processor_version(processor_id, version)
+
+    async def archive_custom_processor(self, processor_id: str) -> Dict[str, Any]:
+        """Deprecated: archive a custom processor.
+
+        Args:
+            processor_id: Processor ID (cp_XXXXX)
+        """
+        _warn_custom_processor_management("archive_custom_processor")
+        return await self._archive_custom_processor(processor_id)
+
+    async def _list_custom_processors(
         self,
         limit: int = 50,
         offset: int = 0,
@@ -3078,7 +2760,7 @@ class AsyncDatalabClient:
         ]
         return {"processors": processors}
 
-    async def get_custom_processor_status(self, lookup_key: str) -> Dict[str, Any]:
+    async def _get_custom_processor_status(self, lookup_key: str) -> Dict[str, Any]:
         """
         Check the status of a custom processor request
 
@@ -3089,7 +2771,9 @@ class AsyncDatalabClient:
             "GET", f"/api/v1/custom_processors/{lookup_key}"
         )
 
-    async def list_custom_processor_versions(self, processor_id: str) -> Dict[str, Any]:
+    async def _list_custom_processor_versions(
+        self, processor_id: str
+    ) -> Dict[str, Any]:
         """
         List versions of a custom processor
 
@@ -3111,7 +2795,7 @@ class AsyncDatalabClient:
         ]
         return {"versions": versions}
 
-    async def set_active_processor_version(
+    async def _set_active_processor_version(
         self,
         processor_id: str,
         version: int,
@@ -3129,7 +2813,7 @@ class AsyncDatalabClient:
             f"/api/v1/custom_processors/{processor_id}/set_active", data=form_data
         )
 
-    async def archive_custom_processor(self, processor_id: str) -> Dict[str, Any]:
+    async def _archive_custom_processor(self, processor_id: str) -> Dict[str, Any]:
         """
         Archive a custom processor
 
@@ -4014,62 +3698,6 @@ class DatalabClient:
         """Delete the stored result of a finished request (sync version)"""
         return self._run_async(self._async_client.delete_result(request_id=request_id))
 
-    # Workflow methods (sync)
-    def create_workflow(
-        self,
-        name: str,
-        steps: list[WorkflowStep],
-    ) -> Workflow:
-        """Create a new workflow (sync version)"""
-        return self._run_async(
-            self._async_client.create_workflow(
-                name=name,
-                steps=steps,
-            )
-        )
-
-    def get_workflow(self, workflow_id: int) -> Workflow:
-        """Get a workflow by ID (sync version)"""
-        return self._run_async(self._async_client.get_workflow(workflow_id))
-
-    def get_step_types(self) -> dict:
-        """Get all available workflow step types (sync version)"""
-        return self._run_async(self._async_client.get_step_types())
-
-    def list_workflows(self) -> list[Workflow]:
-        """List all workflows (sync version)"""
-        return self._run_async(self._async_client.list_workflows())
-
-    def execute_workflow(
-        self,
-        workflow_id: int,
-        input_config: InputConfig,
-    ) -> WorkflowExecution:
-        """Execute a workflow (sync version)"""
-        return self._run_async(
-            self._async_client.execute_workflow(
-                workflow_id=workflow_id,
-                input_config=input_config,
-            )
-        )
-
-    def get_execution_status(
-        self,
-        execution_id: int,
-        max_polls: int = 1,
-        poll_interval: int = 1,
-        download_results: bool = False,
-    ) -> WorkflowExecution:
-        """Get execution status (sync version)"""
-        return self._run_async(
-            self._async_client.get_execution_status(
-                execution_id=execution_id,
-                max_polls=max_polls,
-                poll_interval=poll_interval,
-                download_results=download_results,
-            )
-        )
-
     # File upload methods (sync)
     def upload_files(
         self,
@@ -4144,7 +3772,7 @@ class DatalabClient:
         Get metadata for an uploaded file (sync version)
 
         Args:
-            file_id: File ID (integer or hashid string)
+            file_id: The integer file_id from upload_files() or list_files(); a hashid is not accepted
 
         Returns:
             UploadedFileMetadata object with file information
@@ -4160,7 +3788,7 @@ class DatalabClient:
         Generate presigned URL for downloading a file (sync version)
 
         Args:
-            file_id: File ID (integer or hashid string)
+            file_id: The integer file_id from upload_files() or list_files(); a hashid is not accepted
             expires_in: URL expiry time in seconds (default: 3600, max: 86400)
 
         Returns:
@@ -4186,7 +3814,7 @@ class DatalabClient:
         Removes the file from both storage and the database.
 
         Args:
-            file_id: File ID (integer or hashid string)
+            file_id: The integer file_id from upload_files() or list_files(); a hashid is not accepted
 
         Returns:
             Dictionary containing:
@@ -4194,25 +3822,6 @@ class DatalabClient:
                 - message: Confirmation message
         """
         return self._run_async(self._async_client.delete_file(file_id=file_id))
-
-    def delete_workflow(self, workflow_id: int) -> Dict[str, Any]:
-        """
-        Delete a workflow definition (sync version)
-
-        Args:
-            workflow_id: ID of the workflow to delete
-
-        Returns:
-            Dictionary containing:
-                - success: Whether the deletion was successful
-                - message: Confirmation message
-
-        Raises:
-            DatalabAPIError: If workflow has executions or cannot be deleted
-        """
-        return self._run_async(
-            self._async_client.delete_workflow(workflow_id=workflow_id)
-        )
 
     # --- Extraction Schema methods (sync) ---
 
@@ -4460,38 +4069,67 @@ class DatalabClient:
     def list_custom_processors(
         self, limit: int = 50, offset: int = 0
     ) -> Dict[str, Any]:
-        """List custom processors (sync version)"""
+        """Deprecated (sync version of AsyncDatalabClient.list_custom_processors).
+
+        Args:
+            limit: Maximum number to return (default: 50)
+            offset: Offset for pagination (default: 0)
+        """
+        _warn_custom_processor_management("list_custom_processors")
         return self._run_async(
-            self._async_client.list_custom_processors(limit=limit, offset=offset)
+            self._async_client._list_custom_processors(limit=limit, offset=offset)
         )
 
     def get_custom_processor_status(self, lookup_key: str) -> Dict[str, Any]:
-        """Check custom processor request status (sync version)"""
+        """Deprecated (sync version of AsyncDatalabClient.get_custom_processor_status).
+
+        Args:
+            lookup_key: The lookup key returned when the processor was submitted
+        """
+        _warn_custom_processor_management("get_custom_processor_status")
         return self._run_async(
-            self._async_client.get_custom_processor_status(lookup_key=lookup_key)
+            self._async_client._get_custom_processor_status(lookup_key=lookup_key)
         )
 
     def list_custom_processor_versions(self, processor_id: str) -> Dict[str, Any]:
-        """List custom processor versions (sync version)"""
+        """Deprecated (sync version of AsyncDatalabClient.list_custom_processor_versions).
+
+        Args:
+            processor_id: Processor ID (cp_XXXXX)
+        """
+        _warn_custom_processor_management("list_custom_processor_versions")
         return self._run_async(
-            self._async_client.list_custom_processor_versions(processor_id=processor_id)
+            self._async_client._list_custom_processor_versions(
+                processor_id=processor_id
+            )
         )
 
     def set_active_processor_version(
         self, processor_id: str, version: int
     ) -> Dict[str, Any]:
-        """Set active processor version (sync version)"""
+        """Deprecated (sync version of AsyncDatalabClient.set_active_processor_version).
+
+        Args:
+            processor_id: Processor ID (cp_XXXXX)
+            version: Version number to activate
+        """
+        _warn_custom_processor_management("set_active_processor_version")
         return self._run_async(
-            self._async_client.set_active_processor_version(
+            self._async_client._set_active_processor_version(
                 processor_id=processor_id,
                 version=version,
             )
         )
 
     def archive_custom_processor(self, processor_id: str) -> Dict[str, Any]:
-        """Archive a custom processor (sync version)"""
+        """Deprecated (sync version of AsyncDatalabClient.archive_custom_processor).
+
+        Args:
+            processor_id: Processor ID (cp_XXXXX)
+        """
+        _warn_custom_processor_management("archive_custom_processor")
         return self._run_async(
-            self._async_client.archive_custom_processor(processor_id=processor_id)
+            self._async_client._archive_custom_processor(processor_id=processor_id)
         )
 
     # --- Comparison methods (sync; open beta, the API may change) ---

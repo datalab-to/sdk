@@ -13,6 +13,7 @@ import tempfile
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from datalab_sdk._output_names import exact_output_base
 from datalab_sdk.exceptions import DatalabError
 
 OUTPUT_MARKER = ".datalab-output"
@@ -137,8 +138,9 @@ class OutputLayout:
         return list(self._folders.values())
 
     def output_path(self, file_path: Path) -> Path:
-        """The save_output path of an input: its folder plus its stem."""
-        return self._folders[file_path] / file_path.stem
+        """The save_output path of an input: its folder plus its whole stem
+        (report.json.tif saves report.json.md, report.json.html and so on)."""
+        return exact_output_base(self._folders[file_path] / file_path.stem)
 
     def __enter__(self) -> "OutputLayout":
         # A with statement doesn't call __exit__ when __enter__ raises, so any

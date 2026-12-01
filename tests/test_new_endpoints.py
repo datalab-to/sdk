@@ -9,8 +9,8 @@ import pytest
 
 from datalab_sdk import AsyncDatalabClient, DatalabClient
 from datalab_sdk.models import (
-    CustomProcessorOptions,
     ExtractionSchemaSuggestions,
+    CustomProcessorOptions,
     FormFieldsOptions,
     FormFieldsResult,
     AgentOptions,
@@ -139,27 +139,6 @@ async def test_form_fields_with_text_keeps_the_text_json_and_error(pdf):
 
 
 @pytest.mark.asyncio
-async def test_generate_extraction_schemas_sends_json():
-    async with AsyncDatalabClient(api_key="k") as client:
-        with (
-            patch.object(client, "_make_request", new_callable=AsyncMock) as req,
-            patch.object(client, "_poll_result", new_callable=AsyncMock) as poll,
-        ):
-            req.return_value = INITIAL
-            poll.return_value = {
-                "status": "complete",
-                "success": True,
-                "suggestions": {"simple_schema": "{}"},
-            }
-            result = await client.generate_extraction_schemas("ckpt_1")
-    method, endpoint = req.await_args.args
-    assert (method, endpoint) == ("POST", "/api/v1/marker/extraction/gen_schemas")
-    assert req.await_args.kwargs["json"] == {"checkpoint_id": "ckpt_1"}
-    assert isinstance(result, ExtractionSchemaSuggestions)
-    assert result.suggestions["simple_schema"] == "{}"
-
-
-@pytest.mark.asyncio
 async def test_create_document_sends_processing_location():
     async with AsyncDatalabClient(api_key="k") as client:
         with (
@@ -261,17 +240,24 @@ async def test_custom_processor_warns_deprecated(pdf):
 
 
 @pytest.mark.asyncio
-async def test_workflow_methods_warn_removed():
+async def test_generate_extraction_schemas_sends_json():
     async with AsyncDatalabClient(api_key="k") as client:
-        with patch.object(client, "_make_request", new_callable=AsyncMock) as req:
-            req.return_value = {"workflows": []}
-            with warnings.catch_warnings(record=True) as caught:
-                warnings.simplefilter("always")
-                await client.list_workflows()
-    assert any(
-        issubclass(w.category, DeprecationWarning) and "pipelines" in str(w.message)
-        for w in caught
-    )
+        with (
+            patch.object(client, "_make_request", new_callable=AsyncMock) as req,
+            patch.object(client, "_poll_result", new_callable=AsyncMock) as poll,
+        ):
+            req.return_value = INITIAL
+            poll.return_value = {
+                "status": "complete",
+                "success": True,
+                "suggestions": {"simple_schema": "{}"},
+            }
+            result = await client.generate_extraction_schemas("ckpt_1")
+    method, endpoint = req.await_args.args
+    assert (method, endpoint) == ("POST", "/api/v1/marker/extraction/gen_schemas")
+    assert req.await_args.kwargs["json"] == {"checkpoint_id": "ckpt_1"}
+    assert isinstance(result, ExtractionSchemaSuggestions)
+    assert result.suggestions["simple_schema"] == "{}"
 
 
 def test_fill_options_drop_max_pages_with_warning():
@@ -295,3 +281,48 @@ def test_version_matches_package_metadata():
     from importlib.metadata import version
 
     assert settings.VERSION == version("datalab-python-sdk")
+
+
+_MANAGEMENT_CALLS = [
+    ("list_custom_processors", {}),
+    ("get_custom_processor_status", {"lookup_key": "k"}),
+    ("list_custom_processor_versions", {"processor_id": "cp_1"}),
+    ("set_active_processor_version", {"processor_id": "cp_1", "version": 2}),
+    ("archive_custom_processor", {"processor_id": "cp_1"}),
+]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name,kwargs", _MANAGEMENT_CALLS)
+async def test_custom_processor_management_warns_at_the_callers_line(name, kwargs):
+    async with AsyncDatalabClient(api_key="k") as client:
+        with (
+            patch.object(client, "_make_request", new_callable=AsyncMock) as req,
+            patch.object(client, "_submit_with_retry", new_callable=AsyncMock) as sub,
+        ):
+            req.return_value = sub.return_value = {}
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                await getattr(client, name)(**kwargs)
+    [warning] = [w for w in caught if issubclass(w.category, DeprecationWarning)]
+    assert name in str(warning.message) and "run_agent()" in str(warning.message)
+    assert warning.filename == __file__
+
+
+@pytest.mark.parametrize("name,kwargs", _MANAGEMENT_CALLS)
+def test_sync_custom_processor_management_warns_once_at_the_callers_line(name, kwargs):
+    client = DatalabClient(api_key="k")
+    with (
+        patch.object(
+            client._async_client, "_make_request", new_callable=AsyncMock
+        ) as req,
+        patch.object(
+            client._async_client, "_submit_with_retry", new_callable=AsyncMock
+        ) as sub,
+    ):
+        req.return_value = sub.return_value = {}
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            getattr(client, name)(**kwargs)
+    [warning] = [w for w in caught if issubclass(w.category, DeprecationWarning)]
+    assert warning.filename == __file__

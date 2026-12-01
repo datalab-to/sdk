@@ -145,6 +145,19 @@ def test_a_single_file_saves_to_a_folder_named_after_its_stem(api, inputs, tmp_p
     assert (out / "report" / "report.md").read_text() == "# MARKER-docx"
 
 
+@pytest.mark.parametrize(
+    "name", ["v1.2.report.pdf", "report.json.pdf", "report.json.tif"]
+)
+def test_a_dotted_input_name_keeps_its_whole_stem(api, tmp_path, name):
+    """Before 0.15.0, v1.2.report.pdf saved v1.2.md and report.json.pdf saved report.md."""
+    stem = name.rsplit(".", 1)[0]
+    doc = _write(tmp_path / name, "MARKER-dots")
+    out = tmp_path / "out"
+    _convert(api, str(doc), "--output_dir", str(out))
+    assert (out / stem / f"{stem}.md").read_text() == "# MARKER-dots"
+    assert (out / stem / f"{stem}.html").exists()
+
+
 def test_the_same_stem_in_one_folder_stops_the_run_before_submitting(api, tmp_path):
     root = tmp_path / "data"
     _write(root / "a" / "report.pdf", "MARKER-pdf")

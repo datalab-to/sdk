@@ -180,10 +180,6 @@ With SDK 0.9.0, `upload_files(paths, max_concurrency=5)` streams
 files from disk and limits the number of active uploads. Results retain the
 input order. Use `AsyncDatalabClient` inside an existing async event loop.
 
-## Workflows
-
-The Datalab API removed the Workflows API. The workflow methods and CLI commands in this SDK are deprecated, and the API does not answer them. Use pipelines instead.
-
 ## CLI Usage
 
 The SDK includes a command-line interface:

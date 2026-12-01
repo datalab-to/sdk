@@ -399,6 +399,16 @@ class TestCompareCLI:
         assert "Comparison 7: completed" in result.output
         client.get_comparison.assert_called_once_with(7)
 
+    def test_compare_get_prints_the_file_ids_differences_needs(self):
+        with patch("datalab_sdk.cli.DatalabClient") as client_cls:
+            client_cls.return_value.get_comparison.return_value = (
+                AsyncDatalabClient._build_comparison(EXTRACT_RESPONSE)
+            )
+            result = CliRunner().invoke(cli, ["compare", "get", "2", "--api_key", "k"])
+        assert result.exit_code == 0, result.output
+        assert "  File 20: a.pdf (completed)\n" in result.output
+        assert "datalab compare differences 2 FILE_ID" in result.output
+
     def test_compare_list_prints_count(self):
         from datalab_sdk.models import Comparison as ComparisonModel
         from datalab_sdk.models import ComparisonList as ComparisonListModel

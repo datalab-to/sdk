@@ -9,6 +9,8 @@ import json
 import base64
 import warnings
 
+from datalab_sdk._output_names import output_file
+
 
 @dataclass
 class ProcessingOptions:
@@ -262,7 +264,7 @@ class FormFillingOptions(ProcessingOptions):
 
     field_data: Dict[str, Dict[str, str]] = field(default_factory=dict)
     context: Optional[str] = None  # Optional context to guide form filling
-    confidence_threshold: float = 0.5  # Minimum confidence for field matching (0.0-1.0)
+    confidence_threshold: float = 0.5  # No effect: the API accepts and ignores it
     processing_location: Optional[str] = None  # residency region, e.g. "eu"
 
     def to_form_data(self) -> Dict[str, Any]:
@@ -317,8 +319,8 @@ class AgentOptions:
     verification_effort: Optional[str] = None
     # Return the images of the run inline as base64.
     return_images: bool = False
-    # "balanced" runs to the turn limit of the task. "fast" caps each agent
-    # pass for lower cost. The API default is "balanced".
+    # "balanced" checks and corrects the output in more depth. "fast" returns
+    # sooner at a lower cost. The API default is "balanced".
     mode: Optional[str] = None
     skip_cache: bool = False
     webhook_url: Optional[str] = None
@@ -374,26 +376,26 @@ class ConversionResult:
 
         # Save main content
         if self.markdown:
-            with open(output_path.with_suffix(".md"), "w", encoding="utf-8") as f:
+            with open(output_file(output_path, ".md"), "w", encoding="utf-8") as f:
                 f.write(self.markdown)
 
         if self.html:
-            with open(output_path.with_suffix(".html"), "w", encoding="utf-8") as f:
+            with open(output_file(output_path, ".html"), "w", encoding="utf-8") as f:
                 f.write(self.html)
 
         if self.json:
-            with open(output_path.with_suffix(".json"), "w", encoding="utf-8") as f:
+            with open(output_file(output_path, ".json"), "w", encoding="utf-8") as f:
                 json.dump(self.json, f, indent=2)
 
         if self.chunks:
             with open(
-                output_path.with_suffix(".chunks.json"), "w", encoding="utf-8"
+                output_file(output_path, ".chunks.json"), "w", encoding="utf-8"
             ) as f:
                 json.dump(self.chunks, f, indent=2)
 
         if self.extraction_schema_json:
             with open(
-                output_path.with_name(f"{output_path.stem}_extraction_results.json"),
+                output_file(output_path, "_extraction_results.json"),
                 "w",
                 encoding="utf-8",
             ) as f:
@@ -412,130 +414,9 @@ class ConversionResult:
         # Save metadata if present
         if self.metadata:
             with open(
-                output_path.with_suffix(".metadata.json"), "w", encoding="utf-8"
+                output_file(output_path, ".metadata.json"), "w", encoding="utf-8"
             ) as f:
                 json.dump(self.metadata, f, indent=2)
-
-
-@dataclass
-class WorkflowStep:
-    """Configuration for a single workflow step"""
-
-    unique_name: str
-    settings: Dict[str, Any]
-    step_key: Optional[str] = ""
-    depends_on: List[str] = field(default_factory=list)
-    # Additional fields returned by API
-    id: Optional[int] = None
-    version: Optional[str] = None
-    name: Optional[str] = None
-
-    def to_dict(self) -> Dict[str, Any]:
-        """Convert to dictionary for API requests"""
-        data = {
-            "step_key": self.step_key,
-            "unique_name": self.unique_name,
-            "settings": self.settings,
-            "depends_on": self.depends_on,
-        }
-        # Include optional fields if present
-        if self.id is not None:
-            data["id"] = self.id
-        if self.version:
-            data["version"] = self.version
-        if self.name:
-            data["name"] = self.name
-        return data
-
-
-@dataclass
-class Workflow:
-    """Represents a workflow configuration"""
-
-    name: str
-    team_id: int
-    steps: List[WorkflowStep]
-    id: Optional[int] = None
-    created: Optional[str] = None
-    updated: Optional[str] = None
-
-    def to_dict(self) -> Dict[str, Any]:
-        """Convert to dictionary for API requests"""
-        data = {
-            "name": self.name,
-            "team_id": self.team_id,
-            "steps": [step.to_dict() for step in self.steps],
-        }
-        if self.id is not None:
-            data["id"] = self.id
-        return data
-
-
-@dataclass
-class InputConfig:
-    """
-    Configuration for workflow input
-
-    Supports three formats:
-    1. Direct file URLs: InputConfig(file_urls=["https://..."])
-    2. Bucket enumeration: InputConfig(bucket="my-bucket", prefix="path/", pattern="*.pdf")
-    3. Explicit storage type: InputConfig(bucket="my-bucket", storage_type="s3")
-    """
-
-    file_urls: Optional[list[str]] = None
-    bucket: Optional[str] = None
-    prefix: Optional[str] = None
-    pattern: Optional[str] = None
-    storage_type: Optional[str] = None  # "s3" or "r2"
-
-    def to_dict(self) -> Dict[str, Any]:
-        """Convert to dictionary for API requests"""
-        data = {}
-        if self.file_urls:
-            data["file_urls"] = self.file_urls
-        if self.bucket:
-            data["bucket"] = self.bucket
-        if self.prefix:
-            data["prefix"] = self.prefix
-        if self.pattern:
-            data["pattern"] = self.pattern
-        if self.storage_type:
-            data["storage_type"] = self.storage_type
-        return data
-
-
-@dataclass
-class WorkflowExecution:
-    """Result from workflow execution"""
-
-    id: int
-    workflow_id: int
-    status: str  # "IN_PROGRESS", "COMPLETED", "FAILED"
-    input_config: Dict[str, Any]
-    success: bool = True
-    steps: Optional[Dict[str, Any]] = None
-    error: Optional[str] = None
-    created: Optional[str] = None
-    updated: Optional[str] = None
-
-    def save_output(self, output_path: Union[str, Path]) -> None:
-        """Save the execution steps to a JSON file"""
-        output_path = Path(output_path)
-
-        output_data = {
-            "id": self.id,
-            "workflow_id": self.workflow_id,
-            "status": self.status,
-            "success": self.success,
-            "input_config": self.input_config,
-            "steps": self.steps,
-            "error": self.error,
-            "created": self.created,
-            "updated": self.updated,
-        }
-
-        with open(output_path.with_suffix(".json"), "w", encoding="utf-8") as f:
-            json.dump(output_data, f, indent=2)
 
 
 @dataclass
@@ -589,11 +470,11 @@ class OCRResult:
         output_path = Path(output_path)
 
         # Save as text file
-        with open(output_path.with_suffix(".txt"), "w", encoding="utf-8") as f:
+        with open(output_file(output_path, ".txt"), "w", encoding="utf-8") as f:
             json.dump(self.pages, f, indent=2)
 
         # Save detailed OCR data as JSON
-        with open(output_path.with_suffix(".ocr.json"), "w", encoding="utf-8") as f:
+        with open(output_file(output_path, ".ocr.json"), "w", encoding="utf-8") as f:
             json.dump(
                 {
                     "success": self.success,
@@ -640,7 +521,7 @@ class RedactResult:
         """Save the available PDF, including one that failed verification."""
         if not self.output_base64:
             raise ValueError("No output data available to save")
-        Path(output_path).with_suffix(".pdf").write_bytes(
+        output_file(Path(output_path), ".pdf").write_bytes(
             base64.b64decode(self.output_base64)
         )
 
@@ -679,12 +560,12 @@ class FormFillingResult:
 
         # Determine file extension based on output_format
         if self.output_format == "png":
-            output_path = output_path.with_suffix(".png")
+            output_path = output_file(output_path, ".png")
         elif self.output_format == "pdf":
-            output_path = output_path.with_suffix(".pdf")
+            output_path = output_file(output_path, ".pdf")
         else:
             # Default to PDF if format is unknown
-            output_path = output_path.with_suffix(".pdf")
+            output_path = output_file(output_path, ".pdf")
 
         # Decode and save base64 data
         with open(output_path, "wb") as f:
@@ -705,7 +586,7 @@ class FormFillingResult:
         }
 
         with open(
-            output_path.with_suffix(".metadata.json"), "w", encoding="utf-8"
+            output_file(output_path, ".metadata.json"), "w", encoding="utf-8"
         ) as f:
             json.dump(metadata, f, indent=2)
 
@@ -735,7 +616,7 @@ class CreateDocumentResult:
         if not self.output_base64:
             raise ValueError("No output data available to save")
 
-        output_path = output_path.with_suffix(".docx")
+        output_path = output_file(output_path, ".docx")
 
         with open(output_path, "wb") as f:
             f.write(base64.b64decode(self.output_base64))
@@ -780,9 +661,9 @@ class AgentResult:
         output_path = Path(output_path)
 
         if self.markdown:
-            output_path.with_suffix(".md").write_text(self.markdown, encoding="utf-8")
+            output_file(output_path, ".md").write_text(self.markdown, encoding="utf-8")
         if self.html:
-            output_path.with_suffix(".html").write_text(self.html, encoding="utf-8")
+            output_file(output_path, ".html").write_text(self.html, encoding="utf-8")
         for value, suffix in (
             (self.json, ".json"),
             (self.chunks, ".chunks.json"),
@@ -791,11 +672,11 @@ class AgentResult:
         ):
             if value:
                 text = value if isinstance(value, str) else json.dumps(value, indent=2)
-                output_path.with_suffix(suffix).write_text(text, encoding="utf-8")
+                output_file(output_path, suffix).write_text(text, encoding="utf-8")
         if self.jats_xml:
-            output_path.with_suffix(".xml").write_text(self.jats_xml, encoding="utf-8")
+            output_file(output_path, ".xml").write_text(self.jats_xml, encoding="utf-8")
         if self.accessible_pdf:
-            output_path.with_suffix(".pdf").write_bytes(
+            output_file(output_path, ".pdf").write_bytes(
                 base64.b64decode(self.accessible_pdf)
             )
         if save_images and self.images:
@@ -804,7 +685,7 @@ class AgentResult:
                     base64.b64decode(base64_data)
                 )
         if self.metadata:
-            output_path.with_suffix(".metadata.json").write_text(
+            output_file(output_path, ".metadata.json").write_text(
                 json.dumps(self.metadata, indent=2), encoding="utf-8"
             )
 
@@ -843,7 +724,7 @@ class FormFieldsResult:
     def save_output(self, output_path: Union[str, Path]) -> None:
         """Save the detected fields to a JSON file"""
         output_path = Path(output_path)
-        output_path.with_suffix(".form_fields.json").write_text(
+        output_file(output_path, ".form_fields.json").write_text(
             json.dumps(
                 {
                     "status": self.status,

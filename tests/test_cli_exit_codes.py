@@ -124,7 +124,7 @@ def test_compare_run_wait_exits_nonzero_when_the_comparison_or_a_file_fails(
             assert result.exit_code == exit_code, result.output
             if message and not extra:
                 assert message in result.output
-                assert ".pdf: a variant crashed" in result.output
+                assert ".pdf (failed): a variant crashed" in result.output
 
 
 def test_a_failed_run_removes_every_output_folder_it_made(api, tmp_path):
@@ -235,3 +235,30 @@ def test_the_full_output_path_is_printed_at_the_start_and_in_the_summary(
     assert lines.index(f"Saving results to: {full}") < lines.index(
         f"Output saved to: {full}"
     )
+
+
+@pytest.mark.parametrize(
+    "output,printed",
+    [("out/v1.2.report", "out/v1.2.report.docx"), ("out/doc.docx", "out/doc.docx")],
+)
+def test_create_document_prints_the_path_it_saved(tmp_path, output, printed):
+    from datalab_sdk.models import CreateDocumentResult
+
+    with patch("datalab_sdk.cli.DatalabClient") as client_cls:
+        client_cls.return_value.create_document.return_value = CreateDocumentResult(
+            status="complete", success=True
+        )
+        result = CliRunner().invoke(
+            cli,
+            [
+                "create-document",
+                "--markdown",
+                "# Hi",
+                "--output",
+                str(tmp_path / output),
+                "--api_key",
+                "k",
+            ],
+        )
+    assert result.exit_code == 0, result.output
+    assert f"Document created successfully: {tmp_path / printed}" in result.output

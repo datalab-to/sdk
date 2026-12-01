@@ -3,6 +3,45 @@
 The newest release is at the top. Each export to this repository uses the
 top section as its commit message.
 
+## 0.15.0
+
+Removed:
+
+- The workflow methods (`create_workflow`, `get_workflow`, `list_workflows`,
+  `delete_workflow`, `execute_workflow`, `get_execution_status`,
+  `get_step_types`), their models (`Workflow`, `WorkflowStep`,
+  `WorkflowExecution`, `InputConfig`) and the workflow CLI commands,
+  including `visualize-workflow`. The API removed the Workflows API, so these
+  methods already failed with a 404. Use pipelines.
+
+Deprecated:
+
+- The custom processor management methods (`list_custom_processors`,
+  `get_custom_processor_status`, `list_custom_processor_versions`,
+  `set_active_processor_version`, `archive_custom_processor`) warn. Their
+  `/api/v1/custom_processors` routes are deprecated, and the sunset date
+  (October 31, 2026) has passed, so they can stop responding without
+  further notice. `run_custom_processor()` and `run_custom_pipeline()`
+  already warned. Run processors with `run_agent()` and
+  `AgentOptions(processor="cp_XXXXX")`.
+
+Fixed:
+
+- `save_output()` keeps every dot in the name you pass, so
+  `save_output("output/v1.2.report")` writes `v1.2.report.md`. Before, it
+  wrote `v1.2.md`. A path that ends in an extension `save_output()` writes or
+  a document type the API reads, such as `report.md` or `scan.jpg`, still has
+  that one extension replaced, as before. The CLI keeps the whole stem of an
+  input: `v1.2.report.pdf` saves `v1.2.report.md`, and `report.json.pdf`
+  saves `report.json.md` (before, `v1.2.md` and `report.md`).
+- `datalab compare get` and `compare run --wait` list each file's ID and
+  status. When a file completed, they print the `compare differences`
+  command that takes the ID.
+- The `file_id` docstrings of `get_file_metadata()`,
+  `get_file_download_url()` and `delete_file()` no longer say a hashid works:
+  the API takes the integer `file_id`.
+- The `custom-pipeline` CLI help and warning give the passed sunset date.
+
 ## 0.14.0
 
 Behavior changes:

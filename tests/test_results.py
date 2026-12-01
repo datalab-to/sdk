@@ -317,6 +317,42 @@ def test_save_output_writes_extraction_results(temp_dir):
     assert (temp_dir / "result.md").exists()
 
 
+def test_save_output_keeps_dots_in_the_name(temp_dir):
+    """A stem such as v1.2.report saved v1.2.md before: with_suffix replaced ".report"."""
+    result = ConversionResult(
+        success=True,
+        output_format="markdown",
+        markdown="# Doc",
+        metadata={"pages": 1},
+        extraction_schema_json='{"a": 1}',
+    )
+    result.save_output(temp_dir / "v1.2.report")
+    assert sorted(p.name for p in temp_dir.iterdir()) == [
+        "v1.2.report.md",
+        "v1.2.report.metadata.json",
+        "v1.2.report_extraction_results.json",
+    ]
+
+
+@pytest.mark.parametrize(
+    "given,written",
+    [
+        ("report.md", "report.md"),
+        ("scan.jpg", "scan.md"),
+        ("deck.PPTX", "deck.md"),
+        ("scan.tif", "scan.md"),
+    ],
+)
+def test_save_output_replaces_a_known_extension_the_caller_gave(
+    temp_dir, given, written
+):
+    """An output extension, or an input type the API reads, is replaced, as in 0.14.0."""
+    ConversionResult(
+        success=True, output_format="markdown", markdown="# Doc"
+    ).save_output(temp_dir / given)
+    assert [p.name for p in temp_dir.iterdir()] == [written]
+
+
 @pytest.mark.asyncio
 async def test_save_output_and_stream_are_exclusive(temp_dir):
     async with AsyncDatalabClient(api_key="k") as client:
