@@ -11,7 +11,11 @@ from aiohttp.test_utils import TestServer
 
 from datalab_sdk import AsyncDatalabClient, ConvertOptions
 from datalab_sdk import client as client_module
-from datalab_sdk.exceptions import DatalabAPIError, DatalabTimeoutError
+from datalab_sdk.exceptions import (
+    DatalabAPIError,
+    DatalabResponseError,
+    DatalabTimeoutError,
+)
 
 
 # --- Local HTTP fixture helpers ---
@@ -61,6 +65,8 @@ async def _streaming_server(
         if counts["polls"] == 1 or persistent:
             if failure == "http400":
                 return web.json_response({"detail": "invalid request"}, status=400)
+            if failure == "no_status":
+                return web.json_response({"success": True, "markdown": "x"})
             if failure == "invalid_json":
                 return web.Response(text='{"status":', content_type="application/json")
             response = web.StreamResponse(
@@ -235,7 +241,13 @@ async def test_convert_retries_interrupted_signed_stream(tmp_path, monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "failure,error", [("http400", DatalabAPIError), ("invalid_json", ijson.JSONError)]
+    "failure,error",
+    [
+        ("http400", DatalabAPIError),
+        ("invalid_json", ijson.JSONError),
+        # A 200 without a status is not a connection error, so it is not retried.
+        ("no_status", DatalabResponseError),
+    ],
 )
 async def test_stream_rejects_nonretryable_response_without_replacing_output(
     tmp_path, monkeypatch, failure, error

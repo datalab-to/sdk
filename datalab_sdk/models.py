@@ -787,6 +787,61 @@ class FileResult:
     cost_breakdown: Optional[Dict[str, Any]] = None
 
 
+@dataclass
+class SubmittedRequest:
+    """A document request the API accepted, returned by the submit_* methods.
+
+    The request runs on the server and is charged. Pass check_url to
+    check_status() to see whether it has finished, then to get_result() to
+    download the result. All fields are plain values, so the object can be
+    stored or sent to another process with dataclasses.asdict().
+
+    Attributes:
+        request_id: The request's ID.
+        check_url: The URL that returns the request's status and result.
+        checkpoint_reused: True when the API reused a checkpoint from an
+            earlier run of the same file. Only the submission response says
+            this, so get_result() results do not.
+    """
+
+    request_id: str
+    check_url: str
+    checkpoint_reused: Optional[bool] = None
+
+
+@dataclass
+class RequestStatus:
+    """The state of a document request at one check, from check_status().
+
+    It never holds the result: call get_result() once done is True.
+
+    Attributes:
+        request_id: The request's ID.
+        check_url: The URL that was checked.
+        status: The status the API reported, for example "processing" or
+            "complete".
+        success: Once done, whether the request succeeded. The API reports
+            most processing failures as a finished request with
+            success=False. None while the request runs, and None when an
+            API version without status-only responses sent a large result
+            first; then check result.success after get_result().
+        error: Once done, the error message of a request that failed.
+        progress_percent: The estimated progress (0-100), when the API sends it.
+    """
+
+    request_id: str
+    check_url: str
+    status: str
+    success: Optional[bool] = None
+    error: Optional[str] = None
+    progress_percent: Optional[int] = None
+
+    @property
+    def done(self) -> bool:
+        """True once the request has finished, whether or not it succeeded."""
+        return self.status == "complete"
+
+
 # --- Extraction Schema models ---
 
 

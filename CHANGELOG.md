@@ -3,6 +3,61 @@
 The newest release is at the top. Each export to this repository uses the
 top section as its commit message.
 
+## 0.16.0
+
+Added:
+
+- Submit a document request without waiting for it, then check on it
+  later. `submit_convert()`, `submit_extract()`, `submit_segment()`,
+  `submit_agent()`, `submit_track_changes()`, `submit_create_document()`,
+  `submit_fill()`, `submit_form_fields()` and `submit_redact()` take the
+  same arguments as the blocking methods, check them the same way, and
+  return a `SubmittedRequest` with `request_id`, `check_url` and
+  `checkpoint_reused`. They do not poll.
+- `check_status()` checks once whether a submitted request has finished
+  and returns a `RequestStatus` with `done`, `success`, `error` and
+  `progress_percent`; `error` is None for a success. It never returns the
+  result: call `get_result()` once `done` is True. It asks the API to leave the result out and reads
+  at most about 1 MB of a response. When an API version sends a larger
+  finished result anyway, `success` and `error` are None; check
+  `result.success` after `get_result()`. Check `success` first, because most
+  processing failures finish with `success=False`. It makes one status
+  request and does not retry it; an error it raises has `request_id` and
+  `check_url`.
+- Use these calls when something else waits between checks, such as a
+  scheduler or a job queue. They work like `run_pipeline()` and
+  `get_pipeline_execution()` do for pipelines. `submit_agent()` is open
+  beta and `submit_redact()` is beta, like `run_agent()` and `redact()`.
+- `DatalabProcessingError` and `DatalabResponseError`, both subclasses of
+  `DatalabAPIError`. The first means the API reported that the request
+  failed before it completed, for example an expired on-prem request; the
+  second means `check_status()` could not read the status response. From
+  `check_status()` both carry the response's HTTP `status_code`, so they
+  are not mistaken for connection errors.
+- `DatalabError.retryable`: True when making the same call again later may
+  succeed and is safe. For `check_status()` and `get_result()`, that is a
+  timeout, a dropped connection, HTTP 408 or 429, or a 5xx; the SDK's own
+  poll retries use the same rule. For a submission, it is only HTTP 429 or
+  503: after any other error the API may have accepted the request, and
+  sending it again could charge for it twice. `check_status()` does not
+  retry, so check again when its error's `retryable` is True.
+
+Changed:
+
+- When a poll reports `success=False` before the request is complete, the
+  processing methods raise `DatalabProcessingError` instead of a plain
+  `DatalabAPIError`. Code that catches `DatalabAPIError` still catches it.
+- A streamed poll (`stream_response_to`) whose response has no `status`
+  raises `DatalabResponseError` with the HTTP status, at once. It raised a
+  `DatalabAPIError` with no `status_code`, which the SDK retried as a
+  connection error.
+- A poll of a request that the team's page quota rejected (HTTP 429)
+  raises `DatalabProcessingError` at once. The SDK retried it as a rate
+  limit, though the request had already failed.
+- Polls no longer retry a transport error that would happen again, such
+  as an invalid URL, a redirect to another scheme, or a certificate
+  failure. Dropped connections and cut-off bodies are still retried.
+
 ## 0.15.0
 
 Removed:

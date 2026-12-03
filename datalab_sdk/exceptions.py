@@ -14,17 +14,38 @@ class DatalabError(Exception):
             check_url to get_result() to fetch the result without submitting
             the document again. For run_pipeline(), the execution ID.
         check_url: The URL that returns the request's status and result.
+        retryable: True when making the same call again later may succeed
+            and is safe. For a status check or a result download
+            (check_status(), get_result()), that is a timeout, a dropped
+            connection, HTTP 408 or 429, or a 5xx. For a call that sends
+            something, such as a submit_* method, it is only HTTP 429 or
+            503, which mean the API did not accept the request: after a
+            timeout or another error the API may have accepted it, and
+            sending it again would charge for it twice.
     """
 
     request_id: Optional[str] = None
     check_url: Optional[str] = None
+    # Set where the SDK knows more than the error's type, such as on a
+    # submission.
+    _retryable: Optional[bool] = None
+
+    @property
+    def retryable(self) -> bool:
+        if self._retryable is not None:
+            return self._retryable
+        return self._retryable_for_a_read()
+
+    def _retryable_for_a_read(self) -> bool:
+        return False
 
 
 class DatalabAPIError(DatalabError):
     """Exception raised when the API returns an error response.
 
     Attributes:
-        status_code: The HTTP status code, or None for a connection error.
+        status_code: The HTTP status code, or None when no response said
+            why the request failed, such as a connection error.
         response_data: The parsed JSON error body, when the API sent one.
     """
 
@@ -33,10 +54,18 @@ class DatalabAPIError(DatalabError):
         message: str,
         status_code: Optional[int] = None,
         response_data: Optional[Any] = None,
+        *,
+        connection_error: bool = False,
     ):
         super().__init__(message)
         self.status_code = status_code
         self.response_data = response_data
+        self._connection_error = connection_error
+
+    def _retryable_for_a_read(self) -> bool:
+        if self.status_code is None:
+            return self._connection_error
+        return self.status_code in (408, 429) or self.status_code >= 500
 
 
 class DatalabAuthenticationError(DatalabAPIError):
@@ -76,6 +105,30 @@ class DatalabServerError(DatalabAPIError):
     pass
 
 
+class DatalabProcessingError(DatalabAPIError):
+    """The API reported that the request failed while it was not complete,
+    for example an on-prem request that expired, or a request the API
+    rejected for the team's page quota after accepting it (an HTTP 429 on
+    the poll). Polling it again does not help. A request that finishes with success=False is not an error: its
+    result has success and error.
+
+    status_code is the HTTP status of the poll response.
+    """
+
+    def _retryable_for_a_read(self) -> bool:
+        return False
+
+
+class DatalabResponseError(DatalabAPIError):
+    """The API sent a status response the SDK cannot read: invalid JSON, no
+    status, a compressed body, or more than check_status() reads before a
+    finished status. status_code is the HTTP status of that response.
+    """
+
+    def _retryable_for_a_read(self) -> bool:
+        return False
+
+
 class DatalabTimeoutError(DatalabError):
     """A request or the polling budget timed out.
 
@@ -87,6 +140,9 @@ class DatalabTimeoutError(DatalabError):
     - DatalabTransferTimeoutError: the result timed out while it downloaded.
     """
 
+    def _retryable_for_a_read(self) -> bool:
+        return True
+
 
 class DatalabTransferTimeoutError(DatalabTimeoutError):
     """The result timed out while it downloaded. The request has finished.
@@ -95,6 +151,9 @@ class DatalabTransferTimeoutError(DatalabTimeoutError):
     request, so a result too large to download within it would time out
     again. Raise the client's timeout and call get_result().
     """
+
+    def _retryable_for_a_read(self) -> bool:
+        return False
 
 
 class DatalabPollingTimeoutError(DatalabTimeoutError):
@@ -116,6 +175,10 @@ class DatalabPollingTimeoutError(DatalabTimeoutError):
         super().__init__(message)
         self.status = status
         self.progress_percent = progress_percent
+
+    def _retryable_for_a_read(self) -> bool:
+        # Calling a processing method again would submit the document again.
+        return False
 
 
 class DatalabFileError(DatalabError):
