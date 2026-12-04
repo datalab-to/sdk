@@ -1,0 +1,41 @@
+name: Pull request reply
+
+# This repository is exported from a private repository, and each export can
+# overwrite commits made here, so pull requests are not merged here. Thank the
+# author and ask for an issue; a maintainer closes the pull request.
+#
+# pull_request_target runs with this repository's token, so it can comment on
+# pull requests from forks. It must never check out or run the pull request's
+# code: this job only posts a fixed comment.
+on:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] no checkout, no PR text in run; posts a fixed comment
+    types: [opened]
+
+permissions: {}
+
+jobs:
+  reply:
+    # Skip maintainers and bots.
+    if: >-
+      github.event.pull_request.user.type != 'Bot' &&
+      !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Comment on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh pr comment "$PR" --repo "$REPO" --body-file - <<'EOF'
+          Thank you for this pull request.
+
+          If your change addresses a security vulnerability, follow the [security policy](https://github.com/datalab-to/sdk/security/policy) to report it privately. Keep vulnerability details out of public issues and pull requests.
+
+          We develop the SDK in a private repository and export each release to this one, so we can't merge pull requests here: the next export would overwrite them. For other changes, please open an issue that describes the change and links this pull request. A maintainer will close this pull request once the issue exists. We'll port the change and credit you in the changelog.
+
+          See [CONTRIBUTING.md](https://github.com/datalab-to/sdk/blob/master/CONTRIBUTING.md) for more.
+          EOF

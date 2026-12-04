@@ -215,7 +215,7 @@ Join the [Datalab Slack community](https://www.datalab.to/community?utm_source=g
 
 ## Contributing
 
-Issues and bug reports are welcome here. We develop the SDK in a private repository and mirror each release to this one, so we do not merge pull requests here directly. Open an issue, or open a pull request to show the change, and we will port it and credit you.
+Issues and bug reports are welcome here. We develop the SDK in a private repository and mirror each release to this one, so we do not merge pull requests here. To suggest a change, open an issue that describes it; you can link a pull request or branch to show it. We port accepted changes and credit you in the changelog. See [CONTRIBUTING.md](https://github.com/datalab-to/sdk/blob/master/CONTRIBUTING.md).
 
 ## License
 

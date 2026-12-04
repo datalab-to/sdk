@@ -1,9 +1,10 @@
 # Changelog
 
 The newest release is at the top. Each export to this repository uses the
-top section as its commit message.
+top section as its commit message. Head each section
+`## <version> - <YYYY-MM-DD>`, with the date the release reached PyPI (UTC).
 
-## 0.17.0
+## 0.17.0 - 2026-12-04
 
 Added:
 
@@ -38,7 +39,7 @@ Fixed:
   keeps the API's status code.
 - `datalab compare ... --json` prints `null` instead of `NaN`.
 
-## 0.16.0
+## 0.16.0 - 2026-12-03
 
 Added:
 
@@ -93,7 +94,7 @@ Changed:
   as an invalid URL, a redirect to another scheme, or a certificate
   failure. Dropped connections and cut-off bodies are still retried.
 
-## 0.15.0
+## 0.15.0 - 2026-12-01
 
 Removed:
 
@@ -132,7 +133,7 @@ Fixed:
   the API takes the integer `file_id`.
 - The `custom-pipeline` CLI help and warning give the passed sunset date.
 
-## 0.14.0
+## 0.14.0 - 2026-11-24
 
 Behavior changes:
 
@@ -193,7 +194,7 @@ Fixed:
   asked for `--api_key` or `DATALAB_API_KEY`. The SDK and the CLI now pick a
   key the same way: `api_key`, then `DATALAB_API_KEY`, then the saved key.
 
-## 0.13.0
+## 0.13.0 - 2026-11-23
 
 New:
 
@@ -224,7 +225,7 @@ Fixed:
   before an error. It now raises `DatalabTransferTimeoutError` at once, as
   the call without `stream_response_to` does.
 
-## 0.12.0
+## 0.12.0 - 2026-11-19
 
 New:
 
@@ -256,7 +257,7 @@ Fixed:
   now retried on a connection error or HTTP 408, 429 or 5xx, and honors
   `Retry-After`. A timeout, or an expired URL (HTTP 403), still fails at once.
 
-## 0.11.0
+## 0.11.0 - 2026-11-18
 
 Comparisons (open beta):
 
@@ -282,7 +283,7 @@ Deprecated:
   a note, and keeps the 0.10.0 keys in its `--json` output. A future version
   will remove these names.
 
-## 0.10.0
+## 0.10.0 - 2026-11-13
 
 New:
 
@@ -296,7 +297,7 @@ New:
   `datalab eval list`, and `datalab eval differences`. The Eval API may
   change.
 
-## 0.9.2
+## 0.9.2 - 2026-11-10
 
 New:
 
@@ -306,7 +307,7 @@ New:
   score, and a box in page pixels when the phrase has its own box. The default
   stays block IDs. The citation format may change.
 
-## 0.9.1
+## 0.9.1 - 2026-11-06
 
 Changed:
 
@@ -316,7 +317,7 @@ Changed:
   between polls add up to `max_polls * poll_interval` seconds. A
   `poll_interval` above 1 second turns the fast phase off.
 
-## 0.9.0
+## 0.9.0 - 2026-11-05
 
 New:
 
@@ -340,7 +341,7 @@ Fixed:
   to rerun its coroutine. Calling the synchronous client inside an active event
   loop now directs callers to `AsyncDatalabClient`.
 
-## 0.8.0
+## 0.8.0 - 2026-10-30
 
 New:
 
@@ -354,7 +355,7 @@ New:
   unavailable, and are not an ETA or a replacement for status and success.
 - Existing polling intervals and request counts are unchanged.
 
-## 0.7.1
+## 0.7.1 - 2026-10-28
 
 Fixed:
 
@@ -362,7 +363,7 @@ Fixed:
   requests. This prevents the default Python user-agent from being rejected by
   Cloudflare before the device-code API is reached.
 
-## 0.7.0
+## 0.7.0 - 2026-10-28
 
 New:
 
@@ -373,7 +374,7 @@ New:
 - The clients use the saved key when no `api_key` is passed and
   `DATALAB_API_KEY` is not set.
 
-## 0.6.0
+## 0.6.0 - 2026-10-27
 
 Breaking changes:
 
@@ -415,3 +416,106 @@ Deprecated:
 - The workflow methods, because the API no longer serves workflows. Use
   pipelines.
 - `run_custom_processor()`. Use `run_agent()`.
+
+## 0.5.0 - 2026-04-06
+
+- Breaking: `PipelineStep` is renamed `PipelineProcessor`, and
+  `CustomPipelineOptions` is renamed `CustomProcessorOptions` (the old name
+  still works). Adds the pipelines and custom processors APIs, saved extraction
+  schemas (`schema_id`) and `stream_response_to`.
+
+## 0.4.0 - 2026-03-19
+
+- Adds `stream_response_to`, which streams API responses straight to disk.
+
+## 0.3.0 - 2026-02-27
+
+- Breaking: `ConvertOptions` no longer takes `page_schema`,
+  `segmentation_schema` or `pipeline_id`, `mode` defaults to `"fast"`, and
+  `convert()` calls `/api/v1/convert`. Adds `extract()`, `segment()` and other
+  dedicated methods.
+
+## 0.2.3 - 2026-02-20
+
+- Adds `pipeline_id` to the conversion options.
+
+## 0.2.2 - 2026-02-03
+
+- Adds `fence_synthetic_captions`, `extras` and `include_markdown_in_chunks`
+  options.
+
+## 0.2.1 - 2026-01-09
+
+- `datalab convert` shows progress and retries failed requests, and polling
+  retries are fixed.
+
+## 0.2.0 - 2025-12-16
+
+- Adds form filling, and removes or deprecates some lightly used options.
+
+## 0.1.15 - 2025-12-15
+
+- Supports more spreadsheet types (such as ODS), `keep_spreadsheet_formatting`
+  and `add_block_ids`, and more workflow endpoints.
+
+## 0.1.14 - 2025-12-05
+
+- Adds `webhook_url` and `extras`, and unpins dependencies.
+
+## 0.1.13 - 2025-11-03
+
+- Adds file upload.
+
+## 0.1.12 - 2025-10-30
+
+- Improves workflow execution responses.
+
+## 0.1.11 - 2025-10-29
+
+- Adds step types to the CLI.
+
+## 0.1.10 - 2025-10-29
+
+- Fixes URLs and updates an example.
+
+## 0.1.9 - 2025-10-29
+
+- Adds workflows: create and run them, poll for completion and get results.
+
+## 0.1.8 - 2025-09-22
+
+- The CLI can save chunks output.
+
+## 0.1.7 - 2025-09-22
+
+- Adds `--max_polls` and `--poll_interval` to the CLI.
+
+## 0.1.6 - 2025-09-17
+
+- Supports the `mode` option (`fast`, `balanced` or `accurate`) and handles API
+  failures and retries better.
+
+## 0.1.5 - 2025-08-21
+
+- Supports `file_url` instead of an uploaded file, and returns
+  `extraction_schema_json` for structured extraction.
+
+## 0.1.4 - 2025-07-15
+
+- The CLI saves output into folders.
+
+## 0.1.3 - 2025-07-15
+
+- Fixes internal asyncio calls.
+
+## 0.1.2 - 2025-07-15
+
+- Separate options for conversion and OCR.
+
+## 0.1.1 - 2025-07-14
+
+- Fixes option handling and some OCR errors.
+
+## 0.1.0 - 2025-07-14
+
+- First release.
