@@ -576,3 +576,27 @@ class TestDeprecatedEvalCLI:
         old_json = json.loads(old.stdout)
         assert old_json["evals"][0]["eval_id"] == 1 and "comparisons" not in old_json
         assert json.loads(new.stdout)["comparisons"][0]["comparison_id"] == 1
+
+
+def test_compare_json_prints_strict_json_for_a_nan_share():
+    import json
+
+    with patch("datalab_sdk.cli.DatalabClient") as client_cls:
+        client_cls.return_value.get_comparison.return_value = Comparison(
+            comparison_id=7,
+            pipeline_id="pl_1",
+            status="completed",
+            variants=[
+                ComparisonVariantResult(
+                    name="accurate", steps={}, status="completed", share=float("nan")
+                )
+            ],
+        )
+        result = CliRunner().invoke(
+            cli, ["compare", "get", "7", "--json", "--api_key", "k"]
+        )
+
+    assert result.exit_code == 0, result.output
+    assert "NaN" not in result.stdout
+    data = json.loads(result.stdout, parse_constant=lambda c: pytest.fail(c))
+    assert data["variants"][0]["share"] is None

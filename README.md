@@ -2,7 +2,7 @@
 
 A Python SDK for the [Datalab API](https://www.datalab.to/?utm_source=gh-sdk) - it turns documents into verifiable knowledge your agents act on. Datalab is the team behind [Chandra](https://github.com/datalab-to/chandra), [marker](https://github.com/datalab-to/marker), [surya](https://github.com/datalab-to/surya), and [lift](https://github.com/datalab-to/lift).
 
-See the full documentation at [https://documentation.datalab.to](https://documentation.datalab.to).
+See the full documentation at [https://docs.datalab.to](https://docs.datalab.to).
 
 ## Installation
 
@@ -85,7 +85,7 @@ options = ConvertOptions(
 result = client.convert("document.pdf", options=options)
 ```
 
-Other options include `paginate`, `add_block_ids`, `disable_html_prettify`, `exact_transcription`, `token_efficient_markdown`, `include_markdown_in_chunks`, `disable_image_extraction`, `disable_image_captions`, `fence_synthetic_captions`, `keep_spreadsheet_formatting`, `keep_pageheader_in_output`, `keep_pagefooter_in_output`, `additional_config`, `webhook_url`, `skip_cache` and `processing_location`. The [API reference](https://documentation.datalab.to/api-reference/convert-document) describes each option.
+Other options include `paginate`, `add_block_ids`, `disable_html_prettify`, `exact_transcription`, `token_efficient_markdown`, `include_markdown_in_chunks`, `disable_image_extraction`, `disable_image_captions`, `fence_synthetic_captions`, `keep_spreadsheet_formatting`, `keep_pageheader_in_output`, `keep_pagefooter_in_output`, `additional_config`, `webhook_url`, `skip_cache` and `processing_location`. The [API reference](https://docs.datalab.to/api-reference/convert-document) describes each option.
 
 ## Structured extraction
 
@@ -108,7 +108,7 @@ When you do not set the parse `mode`, the API picks the parse mode that matches 
 `ExtractOptions` for matching words, offsets and match scores. A citation includes
 a box only when the phrase can be located; some citations keep only block/page
 references. Phrase citations cost nothing extra. Turbo returns no citations. See the
-[phrase citation guide](https://documentation.datalab.to/docs/recipes/structured-extraction/api-overview#phrase-level-citations).
+[phrase citation guide](https://docs.datalab.to/docs/recipes/structured-extraction/api-overview#phrase-level-citations).
 
 ## Redaction
 
@@ -147,13 +147,13 @@ PDF, including one with failed verification. Redaction returns a typed result;
 | `delete_result()` | Result deletion, by `result.request_id` |
 | `upload_files()`, `list_files()`, ... | File storage. Pass the returned `datalab://file-...` reference as `file_url` |
 | `create_extraction_schema()`, ... | Saved extraction schemas |
-| `create_pipeline()`, `run_pipeline()`, ... | [Pipelines](https://documentation.datalab.to/docs/welcome/sdk/pipelines) |
+| `create_pipeline()`, `run_pipeline()`, ... | [Pipelines](https://docs.datalab.to/docs/welcome/sdk/pipelines) |
 
 `run_custom_processor()` and `ocr()` call deprecated API endpoints. Use `run_agent()` and `convert()` instead.
 
 The published `jats` processor returns JATS XML; `wcag` returns an Accessible PDF.
 Inspect `finished`, `verdict` and `verifier_metrics` before using either artifact.
-[Fixed processor examples](https://documentation.datalab.to/docs/recipes/document-agent/jats-and-accessible-pdf)
+[Fixed processor examples](https://docs.datalab.to/docs/recipes/document-agent/jats-and-accessible-pdf)
 show the result fields and version pinning.
 
 Published-agent execution is in open beta; the API may change. Processor design and raw-prompt execution are not included.
@@ -208,6 +208,10 @@ datalab form-fields --help
 datalab track-changes --help
 datalab create-document --help
 ```
+
+## Community
+
+Join the [Datalab Slack community](https://www.datalab.to/community?utm_source=gh-sdk&utm_medium=readme) to ask questions, share what you're building and hear about new releases.
 
 ## Contributing
 

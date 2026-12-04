@@ -3,6 +3,41 @@
 The newest release is at the top. Each export to this repository uses the
 top section as its commit message.
 
+## 0.17.0
+
+Added:
+
+- `user_agent_suffix` on `DatalabClient` and `AsyncDatalabClient`, for an
+  integration built on the SDK, such as `"my-app/1.2.0"`. Requests, including
+  signed result downloads, send the User-Agent
+  `datalab-python-sdk/<version> <suffix>`. The suffix must be printable
+  ASCII on one line.
+- `to_dict()` on the processing results (`ConversionResult`, `AgentResult`,
+  `RedactResult`, `FormFillingResult`, `CreateDocumentResult`,
+  `FormFieldsResult`, `OCRResult`), `FileResult`, `PipelineExecution` and
+  the comparison results (open beta; the API may change). It returns a
+  JSON-safe dict: nested results become dicts, and NaN or infinite numbers
+  become None.
+  `to_dict(exclude_base64=True)` leaves out the base64 data (the `images`,
+  `output_base64` and `accessible_pdf` fields, and each block's images in
+  `json` and `chunks`), for a compact copy to store or pass on.
+
+Fixed:
+
+- When the upload of one file to storage, or its confirmation, fails, the
+  SDK tries to delete the file record the upload created, then raises the
+  error. If the API does not confirm the delete, the error's
+  `undeleted_file_id` is the record's ID: check it and delete it with
+  `delete_file()`. When `upload_files()` gets several files and one fails,
+  the SDK does not delete: the error's `undeleted_file_id` is the failed
+  file's record, and the other files' records stay, including uploads that
+  were cancelled; `list_files()` shows them.
+  `retryable` is now `True` for a storage upload that lost its connection or
+  got HTTP 408, 429 or a 5xx. An upload that did not finish within the
+  client's `timeout` is not retryable: raise `timeout`. A failed confirmation
+  keeps the API's status code.
+- `datalab compare ... --json` prints `null` instead of `NaN`.
+
 ## 0.16.0
 
 Added:

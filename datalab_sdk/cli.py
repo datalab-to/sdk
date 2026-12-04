@@ -32,7 +32,6 @@ from datalab_sdk._output_layout import OUTPUT_MARKER, OutputLayout
 from datalab_sdk.auth import resolve_api_key
 from datalab_sdk.exceptions import DatalabError
 from datalab_sdk.settings import settings
-import dataclasses
 import json
 
 
@@ -1191,7 +1190,7 @@ def _legacy_eval() -> bool:
 
 def _echo_json(result) -> None:
     """Print a result as JSON. Under `datalab eval`, use the 0.10.0 keys."""
-    data = dataclasses.asdict(result)
+    data = result.to_dict()
     if _legacy_eval():
         if "comparison_id" in data:
             data = {"eval_id": data.pop("comparison_id"), **data}

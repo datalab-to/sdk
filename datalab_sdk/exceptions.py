@@ -22,10 +22,17 @@ class DatalabError(Exception):
             503, which mean the API did not accept the request: after a
             timeout or another error the API may have accepted it, and
             sending it again would charge for it twice.
+        undeleted_file_id: When upload_files() fails after the API created
+            the file's record, the record's ID, unless the SDK deleted it.
+            For one file the SDK tries to delete the record and clears this
+            when the API confirms the delete; for several files it does not
+            try. Check the record and delete it with delete_file(). None when
+            no file record is involved.
     """
 
     request_id: Optional[str] = None
     check_url: Optional[str] = None
+    undeleted_file_id: Optional[int] = None
     # Set where the SDK knows more than the error's type, such as on a
     # submission.
     _retryable: Optional[bool] = None
@@ -65,7 +72,7 @@ class DatalabAPIError(DatalabError):
     def _retryable_for_a_read(self) -> bool:
         if self.status_code is None:
             return self._connection_error
-        return self.status_code in (408, 429) or self.status_code >= 500
+        return _retryable_status(self.status_code)
 
 
 class DatalabAuthenticationError(DatalabAPIError):
@@ -195,6 +202,12 @@ class DatalabValidationError(DatalabError, ValueError):
     """
 
     pass
+
+
+def _retryable_status(status_code: int) -> bool:
+    """Whether a read that got this HTTP status may succeed later: 408, 429
+    or a 5xx."""
+    return status_code in (408, 429) or status_code >= 500
 
 
 def api_error_for_status(

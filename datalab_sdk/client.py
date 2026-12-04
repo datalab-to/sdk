@@ -39,6 +39,7 @@ from datalab_sdk.exceptions import (
     DatalabTransferTimeoutError,
     DatalabFileError,
     DatalabValidationError,
+    _retryable_status,
     api_error_for_status,
 )
 from datalab_sdk.mimetypes import MIMETYPE_MAP
@@ -155,6 +156,34 @@ def _is_retryable_submit_error(e: BaseException) -> bool:
         isinstance(e, DatalabAPIError)
         and getattr(e, "status_code", None) in _SUBMIT_RETRY_STATUSES
     )
+
+
+# Seconds to delete the record of a failed upload before giving up.
+_UPLOAD_CLEANUP_TIMEOUT = 10
+
+
+async def _put_file(
+    session: aiohttp.ClientSession, upload_url: str, file_path: Path, mime_type: str
+) -> None:
+    with file_path.open("rb") as file_data:
+        async with session.put(
+            upload_url, data=file_data, headers={"Content-Type": mime_type}
+        ) as upload_response:
+            upload_response.raise_for_status()
+
+
+def _is_retryable_upload_error(e: Exception) -> bool:
+    """Whether uploading the file again may succeed. Nothing has been
+    submitted, so a dropped connection, HTTP 408 or 429, or a 5xx from storage
+    are safe to retry. The client's timeout limits the whole upload, so a file
+    that did not finish within it would time out again, like a result
+    download (DatalabTransferTimeoutError). A local file that cannot be read
+    and other HTTP errors are not retryable either."""
+    if isinstance(e, aiohttp.ClientResponseError):
+        return _retryable_status(e.status)
+    if isinstance(e, aiohttp.ClientError):
+        return _is_transient(e)
+    return False
 
 
 def _is_transient(e: aiohttp.ClientError) -> bool:
@@ -415,6 +444,22 @@ class _ResultPolicy:
     streamable: bool = True
 
 
+def _user_agent(suffix: Optional[str]) -> str:
+    base = f"datalab-python-sdk/{settings.VERSION}"
+    if suffix is None:
+        return base
+    if (
+        not isinstance(suffix, str)
+        or not suffix.strip()
+        or any(not 32 <= ord(c) < 127 for c in suffix)
+    ):
+        raise DatalabValidationError(
+            "user_agent_suffix must be printable ASCII on one line, "
+            "for example 'my-app/1.2.0'."
+        )
+    return f"{base} {suffix.strip()}"
+
+
 class AsyncDatalabClient:
     """Asynchronous client for Datalab API"""
 
@@ -423,6 +468,8 @@ class AsyncDatalabClient:
         api_key: str | None = None,
         base_url: str = settings.DATALAB_HOST,
         timeout: int = 300,
+        *,
+        user_agent_suffix: Optional[str] = None,
     ):
         """
         Initialize the async Datalab client
@@ -433,10 +480,14 @@ class AsyncDatalabClient:
                 was saved for.
             base_url: Base URL for the API (default: https://www.datalab.to)
             timeout: Default timeout for requests in seconds
+            user_agent_suffix: Identifies an integration built on the SDK,
+                such as "my-app/1.2.0". Requests send the User-Agent
+                "datalab-python-sdk/<version> <suffix>".
         """
         self.base_url = base_url.rstrip("/")
         self.api_key = resolve_api_key(api_key, self.base_url)
         self.timeout = timeout
+        self._user_agent = _user_agent(user_agent_suffix)
         self._session = None
 
     async def __aenter__(self):
@@ -456,7 +507,7 @@ class AsyncDatalabClient:
                 timeout=timeout,
                 headers={
                     "X-Api-Key": self.api_key,
-                    "User-Agent": f"datalab-python-sdk/{settings.VERSION}",
+                    "User-Agent": self._user_agent,
                 },
             )
 
@@ -605,7 +656,7 @@ class AsyncDatalabClient:
         """A session without the API key header, for signed storage URLs."""
         return aiohttp.ClientSession(
             timeout=aiohttp.ClientTimeout(total=self.timeout),
-            headers={"User-Agent": f"datalab-python-sdk/{settings.VERSION}"},
+            headers={"User-Agent": self._user_agent},
         )
 
     @_poll_retry
@@ -2243,6 +2294,7 @@ class AsyncDatalabClient:
         file_path: Union[str, Path],
         processing_location: Optional[str] = None,
         upload_session: Optional[aiohttp.ClientSession] = None,
+        delete_on_failure: bool = True,
     ) -> UploadedFileMetadata:
         """
         Internal method to upload a single file to Datalab storage
@@ -2288,36 +2340,39 @@ class AsyncDatalabClient:
         upload_url = response["upload_url"]
         reference = response["reference"]
 
-        # Step 2: Upload file to presigned URL
-        try:
-            if upload_session is None:
-                async with self._signed_url_session() as session:
-                    with file_path.open("rb") as file_data:
-                        async with session.put(
-                            upload_url,
-                            data=file_data,
-                            headers={"Content-Type": mime_type},
-                        ) as upload_response:
-                            upload_response.raise_for_status()
-            else:
-                with file_path.open("rb") as file_data:
-                    async with upload_session.put(
-                        upload_url,
-                        data=file_data,
-                        headers={"Content-Type": mime_type},
-                    ) as upload_response:
-                        upload_response.raise_for_status()
-        except Exception as e:
-            raise DatalabFileError(f"Failed to upload file to storage: {str(e)}")
+        async with self._deleted_on_failure(file_id, delete_on_failure):
+            # Step 2: Upload file to presigned URL
+            try:
+                async with (
+                    self._signed_url_session()
+                    if upload_session is None
+                    else contextlib.nullcontext(upload_session)
+                ) as session:
+                    await _put_file(session, upload_url, file_path, mime_type)
+            except Exception as e:
+                reason = (
+                    f"it did not finish within the client's timeout of "
+                    f"{self.timeout} seconds; raise timeout and upload it again"
+                    if type(e) in (asyncio.TimeoutError, TimeoutError)
+                    else str(e)
+                )
+                error = DatalabFileError(f"Failed to upload file to storage: {reason}")
+                error._retryable = _is_retryable_upload_error(e)
+                raise error from e
 
-        # Step 3: Confirm upload with API
-        try:
-            confirm_response = await self._make_request(
-                "GET",
-                f"/api/v1/files/{file_id}/confirm",
-            )
-        except Exception as e:
-            raise DatalabAPIError(f"Failed to confirm file upload: {str(e)}")
+            # Step 3: Confirm upload with API
+            try:
+                confirm_response = await self._make_request(
+                    "GET",
+                    f"/api/v1/files/{file_id}/confirm",
+                )
+            except DatalabAPIError:
+                raise  # keeps its status code, and so its retryable
+            except Exception as e:
+                raise DatalabAPIError(
+                    f"Failed to confirm file upload: {str(e)}",
+                    connection_error=isinstance(e, DatalabTimeoutError),
+                ) from e
 
         # Return file metadata
         return UploadedFileMetadata(
@@ -2329,6 +2384,27 @@ class AsyncDatalabClient:
             file_size=file_path.stat().st_size,
             created=confirm_response.get("created"),
         )
+
+    @contextlib.asynccontextmanager
+    async def _deleted_on_failure(self, file_id: int, delete: bool = True):
+        """When a DatalabError is raised inside the block, name the file record
+        in undeleted_file_id and, with delete, try to delete it, so the failed
+        upload does not leave it behind. undeleted_file_id is cleared when the
+        API confirms the delete."""
+        try:
+            yield
+        except DatalabError as e:
+            e.undeleted_file_id = file_id
+            if delete:
+                try:
+                    deleted = await asyncio.wait_for(
+                        self.delete_file(file_id), timeout=_UPLOAD_CLEANUP_TIMEOUT
+                    )
+                    if deleted.get("success") is True:
+                        e.undeleted_file_id = None
+                except Exception:
+                    pass
+            raise
 
     async def upload_files(
         self,
@@ -2380,8 +2456,15 @@ class AsyncDatalabClient:
 
             async def upload_worker():
                 for index, file_path in pending:
+                    # No clean-up delete here: waiting for it would let the
+                    # other uploads keep taking files. The error reaches
+                    # gather at once and names the record in
+                    # undeleted_file_id instead.
                     results[index] = await self._upload_single_file(
-                        file_path, processing_location, upload_session=session
+                        file_path,
+                        processing_location,
+                        upload_session=session,
+                        delete_on_failure=False,
                     )
 
             workers = [
@@ -3571,6 +3654,8 @@ class DatalabClient:
         api_key: str | None = None,
         base_url: str = settings.DATALAB_HOST,
         timeout: int = 300,
+        *,
+        user_agent_suffix: Optional[str] = None,
     ):
         """
         Initialize the Datalab client
@@ -3581,8 +3666,13 @@ class DatalabClient:
                 was saved for.
             base_url: Base URL for the API (default: https://www.datalab.to)
             timeout: Default timeout for requests in seconds
+            user_agent_suffix: Identifies an integration built on the SDK,
+                such as "my-app/1.2.0". Requests send the User-Agent
+                "datalab-python-sdk/<version> <suffix>".
         """
-        self._async_client = AsyncDatalabClient(api_key, base_url, timeout)
+        self._async_client = AsyncDatalabClient(
+            api_key, base_url, timeout, user_agent_suffix=user_agent_suffix
+        )
 
     def _run_async(self, coro):
         """Run async coroutine in sync context"""
