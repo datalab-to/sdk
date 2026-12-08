@@ -53,6 +53,7 @@ API_FIELDS = {
         "webhook_url",
         "processing_location",
     },
+    # The API ignores deprecated 'mode', so the SDK does not send it.
     "/api/v1/extract": {
         "file",
         "file_url",
@@ -60,7 +61,6 @@ API_FIELDS = {
         "page_schema",
         "schema_id",
         "schema_version",
-        "mode",
         "max_pages",
         "page_range",
         "output_format",
@@ -382,9 +382,75 @@ def test_sync_client_has_every_async_method_with_same_parameters():
         assert async_params == sync_params, f"parameter mismatch in {name}"
 
 
-def test_extract_mode_is_not_sent_by_default():
-    """The API picks the parse mode that matches extraction_mode"""
+def test_extract_mode_is_deprecated_and_not_sent(recwarn):
+    """ExtractOptions.mode warns at the caller's line and is never sent"""
     form = ExtractOptions(page_schema="{}").to_form_data()
     assert "mode" not in form
-    form = ExtractOptions(page_schema="{}", mode="fast").to_form_data()
-    assert form["mode"] == (None, "fast")
+    assert not recwarn.list
+
+    with pytest.warns(
+        DeprecationWarning, match="ExtractOptions.mode is deprecated"
+    ) as w:
+        options = ExtractOptions(page_schema="{}", mode="accurate")
+    assert len(w) == 1
+    assert w[0].filename == __file__
+    assert "mode" not in options.to_form_data()
+
+    options = ExtractOptions(page_schema="{}")
+    with pytest.warns(
+        DeprecationWarning, match="ExtractOptions.mode is deprecated"
+    ) as w:
+        options.mode = "balanced"
+    assert len(w) == 1
+    assert w[0].filename == __file__
+    assert "mode" not in options.to_form_data()
+
+    base = ExtractOptions(page_schema="{}")
+    with pytest.warns(
+        DeprecationWarning, match="ExtractOptions.mode is deprecated"
+    ) as w:
+        replaced = dataclasses.replace(base, mode="balanced")
+    assert len(w) == 1
+    assert w[0].filename == __file__
+    assert "mode" not in replaced.to_form_data()
+
+
+@pytest.mark.asyncio
+async def test_client_extract_omits_deprecated_mode_and_warns_at_caller(temp_dir):
+    """Passing mode through extract() / submit_extract() warns at caller and omits mode"""
+    pdf = temp_dir / "doc.pdf"
+    pdf.write_bytes(b"%PDF-1.4\n%%EOF\n")
+
+    async with AsyncDatalabClient(api_key="k") as client:
+        with (
+            patch.object(
+                client, "_submit_with_retry", new_callable=AsyncMock
+            ) as submit,
+            patch.object(client, "_poll_result", new_callable=AsyncMock) as poll,
+        ):
+            submit.return_value = {
+                "success": True,
+                "request_id": "r1",
+                "request_check_url": "https://x/check",
+            }
+            poll.return_value = {"status": "complete", "success": True}
+
+            with pytest.warns(
+                DeprecationWarning, match="ExtractOptions.mode is deprecated"
+            ) as w:
+                await client.extract(
+                    pdf, options=ExtractOptions(page_schema="{}", mode="accurate")
+                )
+            assert len(w) == 1
+            assert w[0].filename == __file__
+            assert "mode" not in _form_names(submit.await_args.kwargs["data"])
+
+            with pytest.warns(
+                DeprecationWarning, match="ExtractOptions.mode is deprecated"
+            ) as w:
+                await client.submit_extract(
+                    pdf, options=ExtractOptions(page_schema="{}", mode="balanced")
+                )
+            assert len(w) == 1
+            assert w[0].filename == __file__
+            assert "mode" not in _form_names(submit.await_args.kwargs["data"])

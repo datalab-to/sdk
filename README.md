@@ -96,18 +96,18 @@ result = client.extract(
     "invoice.pdf",
     options=ExtractOptions(
         page_schema='{"properties": {"total": {"type": "number"}}}',  # or schema_id="sch_..."
-        extraction_mode="balanced",  # turbo, fast, balanced, accurate
+        extraction_mode="balanced",  # fast, balanced, accurate
     ),
 )
 print(result.extraction_schema_json)
 ```
 
-When you do not set the parse `mode`, the API picks the parse mode that matches `extraction_mode`.
+Parsing on `/extract` is managed automatically (`fast` parsing in the US and for `fast`/`turbo`; `accurate` parsing for EU `balanced`/`accurate` on the legacy pipeline; or reuses the parse from `checkpoint_id`). To control the parse mode directly, use a Convert -> Extract pipeline or pass a `checkpoint_id` from `convert()`.
 
 **Open beta (SDK 0.9.2):** set `citation_granularity="phrase"` in
 `ExtractOptions` for matching words, offsets and match scores. A citation includes
 a box only when the phrase can be located; some citations keep only block/page
-references. Phrase citations cost nothing extra. Turbo returns no citations. See the
+references. Phrase citations cost nothing extra. See the
 [phrase citation guide](https://docs.datalab.to/docs/recipes/structured-extraction/api-overview#phrase-level-citations).
 
 ## Redaction

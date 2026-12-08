@@ -5,12 +5,32 @@ Datalab SDK data models
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Any, Union, Literal
 from pathlib import Path
+import inspect
 import json
 import base64
 import warnings
 
 from datalab_sdk._output_names import output_file
 from datalab_sdk._result_dict import _ResultDict
+
+
+def _warn_outside_sdk(message: str, category: type[Warning]) -> None:
+    """Emit a warning attributed to the first stack frame outside datalab_sdk."""
+    stacklevel = 2
+    frame = inspect.currentframe()
+    try:
+        frame = frame.f_back if frame is not None else None
+        while frame is not None:
+            module = frame.f_globals.get("__name__", "")
+            if module not in ("datalab_sdk", "dataclasses") and not module.startswith(
+                "datalab_sdk."
+            ):
+                break
+            stacklevel += 1
+            frame = frame.f_back
+    finally:
+        del frame
+    warnings.warn(message, category, stacklevel=stacklevel)
 
 
 @dataclass
@@ -122,9 +142,10 @@ class ConvertOptions(ProcessingOptions):
 class ExtractOptions(ProcessingOptions):
     """Options for structured data extraction via the /extract endpoint.
 
-    When `mode` is None, the SDK does not send it. The API then selects the
-    parse mode that matches `extraction_mode`: "accurate" for balanced and
-    accurate extraction, and "fast" for the other modes.
+    Parsing on /extract is managed automatically ("fast" in the US and for
+    fast/turbo extraction; "accurate" for EU balanced/accurate on the legacy
+    pipeline; or reuses the parse from `checkpoint_id`). `mode` is deprecated
+    and ignored.
     """
 
     page_schema: str = (
@@ -139,10 +160,11 @@ class ExtractOptions(ProcessingOptions):
     checkpoint_id: Optional[str] = (
         None  # From previous /convert with save_checkpoint=true
     )
-    # Parse mode: fast, balanced, accurate. None lets the API choose.
+    # Deprecated: parsing on /extract is managed automatically. Setting `mode`
+    # emits a DeprecationWarning and is ignored (not sent to the API).
     mode: Optional[str] = None
-    # Extraction mode: turbo, fast, balanced, accurate. None lets the API
-    # choose (the default is balanced). Turbo needs a file, not a checkpoint.
+    # Extraction mode: fast, balanced, accurate ("turbo" is accepted as a
+    # legacy alias for "fast"). None lets the API choose (default: balanced).
     extraction_mode: Optional[str] = None
     # Citation granularity: "block" (the API default) returns block ids;
     # "phrase" (open beta) returns the words, offsets, match score and box of
@@ -153,9 +175,21 @@ class ExtractOptions(ProcessingOptions):
     webhook_url: Optional[str] = None
     processing_location: Optional[str] = None  # residency region, e.g. "eu"
 
+    def __setattr__(self, name: str, value: Any) -> None:
+        if name == "mode" and value is not None:
+            _warn_outside_sdk(
+                "ExtractOptions.mode is deprecated and ignored: parsing on "
+                "/extract is managed automatically (fast in the US; accurate "
+                "for EU balanced/accurate). Use a Convert -> Extract pipeline "
+                "or pass a checkpoint_id from convert() to control the parse.",
+                DeprecationWarning,
+            )
+        super().__setattr__(name, value)
+
     def to_form_data(self) -> Dict[str, Any]:
         """Convert to form data format for API requests"""
         form_data = super().to_form_data()
+        form_data.pop("mode", None)
         # When using schema_id, suppress the empty default page_schema
         if self.schema_id and not self.page_schema:
             form_data.pop("page_schema", None)

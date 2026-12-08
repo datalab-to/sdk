@@ -4,6 +4,19 @@ The newest release is at the top. Each export to this repository uses the
 top section as its commit message. Head each section
 `## <version> - <YYYY-MM-DD>`, with the date the release reached PyPI (UTC).
 
+## 0.17.1 - 2026-12-08
+
+Deprecated:
+
+- `ExtractOptions.mode` and `datalab extract --mode` are deprecated and
+  ignored. Parsing on `/api/v1/extract` is managed automatically (`fast` in the
+  US and for `fast`/`turbo`; `accurate` for EU `balanced`/`accurate` on the
+  legacy pipeline; or reuses the parse from `checkpoint_id`). Setting
+  `ExtractOptions.mode` emits a `DeprecationWarning` and is omitted from the
+  request; passing `--mode` to `datalab extract` prints a warning to stderr and
+  is ignored. Use a `Convert -> Extract` pipeline or pass a `checkpoint_id` from
+  `convert()` to control the parse mode directly.
+
 ## 0.17.0 - 2026-12-04
 
 Added:

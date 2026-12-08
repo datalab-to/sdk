@@ -105,6 +105,7 @@ def test_extract_with_schema_id_and_extraction_mode(tmp_path):
         tmp_path,
     )
     assert result.exit_code == 0, result.output
+    assert "--mode" not in result.stderr
     options = process.call_args.kwargs["options"]
     assert isinstance(options, ExtractOptions)
     assert options.schema_id == "sch_1" and options.schema_version == 2
@@ -119,6 +120,52 @@ def test_extract_with_phrase_citations(tmp_path):
     )
     assert result.exit_code == 0, result.output
     assert process.call_args.kwargs["options"].citation_granularity == "phrase"
+
+
+def test_extract_mode_is_deprecated_and_ignored(tmp_path):
+    help_result = CliRunner().invoke(cli, ["extract", "--help"])
+    assert help_result.exit_code == 0
+    assert "--mode" not in help_result.output
+
+    result, process = _run(
+        ["extract", "--schema_id", "sch_1", "--mode", "accurate"],
+        tmp_path,
+    )
+    assert result.exit_code == 0, result.output
+    assert "--mode is deprecated and ignored" in result.stderr
+    assert "--mode is deprecated and ignored" not in result.stdout
+    assert process.call_args.kwargs["options"].mode is None
+
+
+def test_process_documents_extract_ignores_mode(tmp_path, recwarn):
+    from datalab_sdk.cli import process_documents
+
+    doc = tmp_path / "a.pdf"
+    doc.write_bytes(b"%PDF-1.4\n%%EOF\n")
+    with (
+        patch("datalab_sdk.cli.process_files_async", new=MagicMock()) as process,
+        patch("datalab_sdk.cli.asyncio.run", return_value=RESULTS),
+    ):
+        process_documents(
+            path=str(doc),
+            method="extract",
+            api_key="k",
+            output_dir=str(tmp_path / "out"),
+            max_pages=None,
+            extensions=None,
+            max_concurrent=1,
+            base_url="https://www.datalab.to",
+            page_range=None,
+            skip_cache=False,
+            max_polls=1,
+            poll_interval=1,
+            mode="accurate",
+            page_schema='{"properties": {"a": {"type": "string"}}}',
+        )
+    options = process.call_args.kwargs["options"]
+    assert isinstance(options, ExtractOptions)
+    assert options.mode is None
+    assert not [w for w in recwarn.list if issubclass(w.category, DeprecationWarning)]
 
 
 def test_extract_needs_one_schema(tmp_path):

@@ -445,8 +445,6 @@ def process_documents(
                 page_range=page_range,
                 skip_cache=skip_cache,
             )
-            if mode is not None:
-                options.mode = mode
         elif method == "segment":
             options = SegmentOptions(
                 segmentation_schema=segmentation_schema or "",
@@ -679,7 +677,8 @@ def convert(
     "--mode",
     type=click.Choice(["fast", "balanced", "accurate"]),
     default=None,
-    help="Parse mode. When omitted, the API picks the mode that matches --extraction_mode.",
+    hidden=True,
+    help="[Deprecated] Ignored: parsing on /extract is managed automatically.",
 )
 @click.option(
     "--extraction_mode",
@@ -724,6 +723,12 @@ def extract(
     """Extract structured data from documents using a JSON schema"""
     if bool(page_schema) == bool(schema_id):
         raise click.UsageError("Give exactly one of --page_schema or --schema_id.")
+    if mode is not None:
+        click.echo(
+            "Warning: --mode is deprecated and ignored on `datalab extract` "
+            "(parsing on /extract is managed automatically).",
+            err=True,
+        )
     options = ExtractOptions(
         page_schema=_schema_option_text(page_schema) or "",
         schema_id=schema_id,
@@ -738,8 +743,6 @@ def extract(
         page_range=page_range,
         skip_cache=skip_cache,
     )
-    if mode is not None:
-        options.mode = mode
     process_documents(
         path=path,
         method="extract",
