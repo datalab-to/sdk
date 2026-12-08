@@ -99,7 +99,7 @@ result = client.extract(
         extraction_mode="balanced",  # turbo, fast, balanced, accurate
     ),
 )
-print(result.extraction_schema_json, result.extraction_score_average)
+print(result.extraction_schema_json)
 ```
 
 When you do not set the parse `mode`, the API picks the parse mode that matches `extraction_mode`.

@@ -362,8 +362,8 @@ class ConversionResult(_ResultDict):
     # Signed URL of the full result. The SDK downloads it for you.
     result_url: Optional[str] = None
     expires_in: Optional[int] = None
-    # Extraction confidence scoring (0-5 average) and its status:
-    # "complete", "partial" or "failed".
+    # Deprecated: background extraction confidence scoring is retired.
+    # Always None on new requests; historical runs may still populate these.
     extraction_score_average: Optional[float] = None
     extraction_scoring_status: Optional[str] = None
     extraction_mode: Optional[str] = None
