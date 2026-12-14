@@ -97,10 +97,19 @@ result = client.extract(
     options=ExtractOptions(
         page_schema='{"properties": {"total": {"type": "number"}}}',  # or schema_id="sch_..."
         extraction_mode="balanced",  # fast, balanced, accurate
+        output_format="json",        # include block boxes for citations
     ),
 )
-print(result.extraction_schema_json)
+
+# Clean extracted values (without *_citations / *_meta sidecars)
+print(result.extracted_data())
+
+# Every extracted leaf with its confidence score and resolved citation boxes (SDK 0.18.0+)
+for field in result.extracted_fields():
+    print(field.path, field.value, field.confidence, [c.bbox for c in field.citations])
 ```
+
+Standalone `extracted_data()` and `extracted_fields()` functions are also exported from `datalab_sdk` for pipeline step dicts and raw API responses.
 
 Parsing on `/extract` is managed automatically (`fast` parsing in the US and for `fast`/`turbo`; `accurate` parsing for EU `balanced`/`accurate` on the legacy pipeline; or reuses the parse from `checkpoint_id`). To control the parse mode directly, use a Convert -> Extract pipeline or pass a `checkpoint_id` from `convert()`.
 

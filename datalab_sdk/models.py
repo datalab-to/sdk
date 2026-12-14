@@ -12,6 +12,12 @@ import warnings
 
 from datalab_sdk._output_names import output_file
 from datalab_sdk._result_dict import _ResultDict
+from datalab_sdk.extraction import (
+    ExtractedField,
+    _extracted_fields_with_blocks,
+    _index_blocks,
+    extracted_data as _extracted_data,
+)
 
 
 def _warn_outside_sdk(message: str, category: type[Warning]) -> None:
@@ -406,6 +412,23 @@ class ConversionResult(_ResultDict):
     checkpoint_reused: Optional[bool] = None
     progress_percent: Optional[int] = None
 
+    def extracted_data(
+        self, schema: Optional[Union[Dict[str, Any], str]] = None
+    ) -> Dict[str, Any]:
+        """Return extracted values stripped of Extract-added ``*_citations`` and ``*_meta``."""
+        return _extracted_data(self.extraction_schema_json, schema=schema)
+
+    def extracted_fields(
+        self, schema: Optional[Union[Dict[str, Any], str]] = None
+    ) -> List[ExtractedField]:
+        """Return one :class:`ExtractedField` per leaf with confidence and resolved citation boxes."""
+        blocks = _index_blocks(self.json) or _index_blocks(self.chunks)
+        return _extracted_fields_with_blocks(
+            self.extraction_schema_json,
+            blocks,
+            schema=schema,
+        )
+
     def save_output(
         self, output_path: Union[str, Path], save_images: bool = True
     ) -> None:
@@ -700,6 +723,23 @@ class AgentResult(_ResultDict):
     result_url: Optional[str] = None
     expires_in: Optional[int] = None
     progress_percent: Optional[int] = None
+
+    def extracted_data(
+        self, schema: Optional[Union[Dict[str, Any], str]] = None
+    ) -> Dict[str, Any]:
+        """Return extracted values stripped of Extract-added ``*_citations`` and ``*_meta``."""
+        return _extracted_data(self.extraction_schema_json, schema=schema)
+
+    def extracted_fields(
+        self, schema: Optional[Union[Dict[str, Any], str]] = None
+    ) -> List[ExtractedField]:
+        """Return one :class:`ExtractedField` per leaf with confidence and resolved citation boxes."""
+        blocks = _index_blocks(self.json) or _index_blocks(self.chunks)
+        return _extracted_fields_with_blocks(
+            self.extraction_schema_json,
+            blocks,
+            schema=schema,
+        )
 
     def save_output(
         self, output_path: Union[str, Path], save_images: bool = True

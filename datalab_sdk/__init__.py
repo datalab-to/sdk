@@ -22,6 +22,12 @@ from .exceptions import (
     DatalabFileError,
     DatalabValidationError,
 )
+from .extraction import (
+    Citation,
+    ExtractedField,
+    extracted_data,
+    extracted_fields,
+)
 from .models import (
     ConversionResult,
     CreateDocumentResult,
@@ -95,6 +101,10 @@ __all__ = [
     "DatalabFileError",
     "DatalabValidationError",
     "ConversionResult",
+    "Citation",
+    "ExtractedField",
+    "extracted_data",
+    "extracted_fields",
     "CreateDocumentResult",
     "FileResult",
     "OCRResult",

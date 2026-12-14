@@ -4,6 +4,20 @@ The newest release is at the top. Each export to this repository uses the
 top section as its commit message. Head each section
 `## <version> - <YYYY-MM-DD>`, with the date the release reached PyPI (UTC).
 
+## 0.18.0 - 2026-12-14
+
+Added:
+
+- Extraction citation and confidence helpers: `result.extracted_data()` and
+  `result.extracted_fields()` on `ConversionResult` and `AgentResult`, plus
+  matching standalone functions `extracted_data()` and `extracted_fields()`
+  (and `ExtractedField`, `Citation`) for pipeline step dicts and raw API
+  responses. `extracted_data()` returns clean schema values with Extract-added
+  `*_citations` and `*_meta` sidecars removed; `extracted_fields()` pairs every
+  extracted leaf with its `<field>_meta` confidence score and resolved citation
+  bounding boxes (supporting block-level citations via `output_format="json"` /
+  `"chunks"` and phrase-level citations).
+
 ## 0.17.1 - 2026-12-08
 
 Deprecated:
