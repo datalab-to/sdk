@@ -955,11 +955,21 @@ class ExtractionSchema:
 
 @dataclass
 class PipelineProcessor:
-    """Configuration for a single processor within a pipeline"""
+    """Configuration for a single processor (Step) within a pipeline.
 
-    type: str  # convert, extract, segment, custom, fill
+    A branching pipeline gives a Step an ``id`` and says what another Step reads with
+    ``input``: ``{"step": "<id>"}`` (or ``"file"``) and optionally ``"segment": "<name>"``,
+    to run the Step on the pages of every Segment of that name a segment Step found.
+    Without ``input`` a Step reads the Step before it (the first Step, the File).
+    """
+
+    type: str  # convert, extract, segment, fill, redact, check, custom
     settings: Dict[str, Any] = field(default_factory=dict)
     custom_processor_id: Optional[str] = None  # For custom steps (cp_XXXXX)
+    # Stable Step id: lowercase letters, digits and underscores, starting with a letter.
+    id: Optional[str] = None
+    # What the Step reads: {"step": "<id>" or "file", "segment": "<name>" (optional)}.
+    input: Optional[Dict[str, str]] = None
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for API requests"""
@@ -969,6 +979,10 @@ class PipelineProcessor:
         }
         if self.custom_processor_id is not None:
             data["custom_processor_id"] = self.custom_processor_id
+        if self.id is not None:
+            data["id"] = self.id
+        if self.input is not None:
+            data["input"] = dict(self.input)
         return data
 
 
@@ -989,6 +1003,9 @@ class PipelineConfig:
     reused: bool = False
     # True when the draft steps differ from the active published version.
     draft_differs: bool = False
+    # A branching pipeline: one entry per end Step (a Step no Step reads), with its
+    # step_id, kind, Segment route and JSON schema. None for a chain of Steps.
+    outputs: Optional[List[Dict[str, Any]]] = None
 
 
 @dataclass
@@ -1000,6 +1017,8 @@ class PipelineVersion:
     description: Optional[str] = None
     id: Optional[int] = None
     created: Optional[str] = None
+    # As PipelineConfig.outputs, for this version's Steps.
+    outputs: Optional[List[Dict[str, Any]]] = None
 
 
 @dataclass
@@ -1018,6 +1037,25 @@ class PipelineExecutionStepResult(_ResultDict):
     source_step_type: Optional[str] = None  # for eval steps: the step it scores
     checkpoint_reused: Optional[bool] = None
     progress_percent: Optional[int] = None
+    # A branching pipeline: the Step's id. None for a chain of Steps.
+    step_id: Optional[str] = None
+
+
+@dataclass
+class PipelineExecutionOutput(_ResultDict):
+    """One output of a branching pipeline's execution: an end Step and how it did on
+    this file. Read its data with get_step_result(execution_id, step_index)."""
+
+    step_id: str
+    step_index: int
+    step_type: str
+    status: str  # pending, running, completed, skipped, failed
+    kind: Optional[str] = None  # document, extraction, segments, redacted_file, ...
+    # The Segment names on the way from the file, root first.
+    route: List[str] = field(default_factory=list)
+    reason: Optional[str] = None  # why the Step was skipped or failed
+    result_url: Optional[str] = None
+    pages: Optional[int] = None  # the pages the Step worked on, once billed
 
 
 @dataclass
@@ -1038,6 +1076,13 @@ class PipelineExecution(_ResultDict):
     input_config: Optional[Dict[str, Any]] = None
     rate_breakdown: Optional[Dict[str, Any]] = None
     progress_percent: Optional[int] = None
+    # A branching pipeline: each end Step's output by Step id, in Step order. None for a
+    # chain of Steps.
+    outputs: Optional[Dict[str, PipelineExecutionOutput]] = None
+    # A branching pipeline: Steps that failed, and Steps that did not run, by Step id,
+    # with why. A completed execution can have failed Steps: another branch completed.
+    failed_steps: Optional[Dict[str, str]] = None
+    skipped_steps: Optional[Dict[str, str]] = None
 
 
 # --- Custom Processor models ---

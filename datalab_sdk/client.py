@@ -70,6 +70,7 @@ from datalab_sdk.models import (
     PipelineConfig,
     PipelineVersion,
     PipelineExecution,
+    PipelineExecutionOutput,
     PipelineExecutionStepResult,
     CustomProcessor,
     CustomProcessorVersion,
@@ -2879,6 +2880,7 @@ class AsyncDatalabClient:
             steps=response.get("steps", []),
             description=response.get("description"),
             created=response.get("created"),
+            outputs=response.get("outputs"),
         )
 
     async def list_pipeline_versions(self, pipeline_id: str) -> Dict[str, Any]:
@@ -2894,6 +2896,7 @@ class AsyncDatalabClient:
                     steps=v.get("steps", []),
                     description=v.get("description"),
                     created=v.get("created"),
+                    outputs=v.get("outputs"),
                 )
                 for v in response.get("versions", [])
             ],
@@ -2923,6 +2926,45 @@ class AsyncDatalabClient:
             "POST", f"/api/v1/pipelines/{pipeline_id}/discard", json=payload
         )
         return self._build_pipeline_config(response)
+
+    async def get_pipeline_step_types(self) -> Dict[str, Any]:
+        """
+        List every Step type a pipeline can use: the kinds each reads and writes,
+        how it bills, the JSON Schema of its settings, and the size limits.
+        """
+        return await self._make_request("GET", "/api/v1/pipelines/step-types")
+
+    async def validate_pipeline_steps(
+        self,
+        steps: list[PipelineProcessor | Dict[str, Any]],
+        pipeline_id: Optional[str] = None,
+        new_pipeline: bool = False,
+    ) -> Dict[str, Any]:
+        """
+        Check Steps without saving them. Returns every problem a write would be
+        refused with ("problems"), where each Step sits ("places"), the pipeline's
+        outputs, one per end Step ("outputs"), and the Step types that fit each
+        place a Step can be added ("slots"). Invalid Steps are reported, not refused.
+
+        Args:
+            steps: The Steps to check, as PipelineProcessor objects or dicts
+            pipeline_id: Also check them as an update of this pipeline would
+            new_pipeline: Also check them as create_pipeline() would
+        """
+        if pipeline_id is not None and new_pipeline:
+            raise DatalabValidationError("Set pipeline_id or new_pipeline, not both")
+        payload: Dict[str, Any] = {
+            "steps": [
+                s.to_dict() if isinstance(s, PipelineProcessor) else s for s in steps
+            ]
+        }
+        if pipeline_id is not None:
+            payload["pipeline_id"] = pipeline_id
+        if new_pipeline:
+            payload["new_pipeline"] = True
+        return await self._make_request(
+            "POST", "/api/v1/pipelines/validate-steps", json=payload
+        )
 
     async def get_pipeline_rate(self, pipeline_id: str) -> Dict[str, Any]:
         """
@@ -3098,6 +3140,7 @@ class AsyncDatalabClient:
             updated=data.get("updated"),
             reused=data.get("reused", False),
             draft_differs=data.get("draft_differs", False),
+            outputs=data.get("outputs"),
         )
 
     @staticmethod
@@ -3116,9 +3159,29 @@ class AsyncDatalabClient:
                 source_step_type=s.get("source_step_type"),
                 checkpoint_reused=s.get("checkpoint_reused"),
                 progress_percent=s.get("progress_percent"),
+                step_id=s.get("step_id"),
             )
             for s in data.get("steps", [])
         ]
+        raw_outputs = data.get("outputs")
+        outputs = (
+            {
+                step_id: PipelineExecutionOutput(
+                    step_id=o.get("step_id", step_id),
+                    step_index=o["step_index"],
+                    step_type=o.get("step_type", ""),
+                    status=o.get("status", "pending"),
+                    kind=o.get("kind"),
+                    route=list(o.get("route") or []),
+                    reason=o.get("reason"),
+                    result_url=o.get("result_url"),
+                    pages=o.get("pages"),
+                )
+                for step_id, o in raw_outputs.items()
+            }
+            if isinstance(raw_outputs, dict)
+            else None
+        )
         return PipelineExecution(
             execution_id=data["execution_id"],
             pipeline_id=data.get("pipeline_id", ""),
@@ -3132,6 +3195,9 @@ class AsyncDatalabClient:
             input_config=data.get("input_config"),
             rate_breakdown=data.get("rate_breakdown"),
             progress_percent=data.get("progress_percent"),
+            outputs=outputs,
+            failed_steps=data.get("failed_steps"),
+            skipped_steps=data.get("skipped_steps"),
         )
 
     # --- Custom Processor Management methods (deprecated) ---
@@ -4615,6 +4681,25 @@ class DatalabClient:
             self._async_client.discard_pipeline_draft(
                 pipeline_id=pipeline_id,
                 version=version,
+            )
+        )
+
+    def get_pipeline_step_types(self) -> Dict[str, Any]:
+        """List every Step type a pipeline can use (sync version)"""
+        return self._run_async(self._async_client.get_pipeline_step_types())
+
+    def validate_pipeline_steps(
+        self,
+        steps: list[PipelineProcessor | Dict[str, Any]],
+        pipeline_id: Optional[str] = None,
+        new_pipeline: bool = False,
+    ) -> Dict[str, Any]:
+        """Check Steps without saving them (sync version)"""
+        return self._run_async(
+            self._async_client.validate_pipeline_steps(
+                steps=steps,
+                pipeline_id=pipeline_id,
+                new_pipeline=new_pipeline,
             )
         )
 

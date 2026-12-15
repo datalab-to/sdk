@@ -4,6 +4,24 @@ The newest release is at the top. Each export to this repository uses the
 top section as its commit message. Head each section
 `## <version> - <YYYY-MM-DD>`, with the date the release reached PyPI (UTC).
 
+## 0.19.0 - 2026-12-14
+
+Added:
+
+- Branching pipelines. `PipelineProcessor` takes `id` and `input`
+  (`{"step": "<id>" or "file", "segment": "<name>"}`), so a Step can read any
+  earlier Step, or run on the pages of one Segment name a segment Step found.
+  `check` is a new Step type that tests what the Step before it hands on.
+- `PipelineConfig.outputs` and `PipelineVersion.outputs`: one entry per end
+  Step of a branching pipeline, with its Segment route and JSON schema. None
+  for a chain of Steps.
+- `PipelineExecution.outputs` (a `PipelineExecutionOutput` per end Step, by
+  Step id: status, route, reason, pages), `failed_steps`, `skipped_steps`, and
+  `PipelineExecutionStepResult.step_id`. All are None for a chain of Steps.
+- `validate_pipeline_steps()` checks Steps without saving them: problems,
+  outputs, and the Step types that fit each place a Step can be added.
+  `get_pipeline_step_types()` lists every Step type with its settings schema.
+
 ## 0.18.0 - 2026-12-14
 
 Added:
