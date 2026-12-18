@@ -155,12 +155,24 @@ def _post(url: str, payload: dict, headers: dict) -> tuple[int, dict]:
     )
     try:
         with urllib.request.urlopen(req, timeout=30) as res:
-            return res.status, json.loads(res.read() or b"{}")
+            return res.status, _json_body(res.read(), res.url, res.status, res.headers)
     except urllib.error.HTTPError as e:
-        try:
-            return e.code, json.loads(e.read() or b"{}")
-        except ValueError:
-            return e.code, {}
+        return e.code, _json_body(e.read(), e.filename, e.code, e.headers)
+
+
+def _json_body(body: bytes, url: str, status: int, headers) -> dict:
+    """A device-login reply as JSON. urlopen follows redirects, so a proxy or
+    sign-in page can answer with HTML: name its host and content type."""
+    try:
+        return json.loads(body or b"{}")
+    except ValueError as e:
+        content_type = headers.get("Content-Type") or "no content type"
+        raise DatalabAPIError(
+            f"Expected JSON from {urlsplit(url).hostname}, got {content_type} "
+            f"(HTTP {status}). A proxy, firewall or sign-in page may be between "
+            "you and the Datalab API.",
+            status,
+        ) from e
 
 
 def device_login(

@@ -13,6 +13,7 @@ from datalab_sdk.exceptions import (
     DatalabNotFoundError,
     DatalabPaymentRequiredError,
     DatalabRateLimitError,
+    DatalabResponseError,
     DatalabServerError,
     DatalabValidationError,
 )
@@ -141,3 +142,55 @@ def test_rate_limit_error_is_api_error():
 def test_validation_error_is_value_error():
     """Old `except ValueError` handlers still catch input errors"""
     assert issubclass(DatalabValidationError, ValueError)
+
+
+@pytest.mark.asyncio
+async def test_html_success_body_raises_response_error():
+    # A sign-in page or proxy can answer 200 with HTML, after a redirect.
+    async def login_page(request):
+        return web.Response(text="<html>Sign in</html>", content_type="text/html")
+
+    async def handler(request):
+        raise web.HTTPFound("/signin")
+
+    server = await _serve([("GET", "/x", handler), ("GET", "/signin", login_page)])
+    try:
+        async with AsyncDatalabClient(api_key="k", base_url=_base_url(server)) as c:
+            with pytest.raises(DatalabResponseError) as info:
+                await c._make_request("GET", "/x")
+    finally:
+        await server.close()
+
+    assert info.value.status_code == 200
+    assert "got text/html" in str(info.value)
+    assert server.host in str(info.value)
+    assert info.value.retryable is False
+
+
+@pytest.mark.asyncio
+async def test_empty_success_body_is_none():
+    async def handler(request):
+        return web.Response(status=200)
+
+    server = await _serve([("GET", "/x", handler)])
+    try:
+        async with AsyncDatalabClient(api_key="k", base_url=_base_url(server)) as c:
+            assert await c._make_request("GET", "/x") is None
+    finally:
+        await server.close()
+
+
+@pytest.mark.asyncio
+async def test_success_body_honors_declared_charset():
+    async def handler(request):
+        return web.Response(
+            body='{"name": "café"}'.encode("latin-1"),
+            headers={"Content-Type": "application/json; charset=iso-8859-1"},
+        )
+
+    server = await _serve([("GET", "/x", handler)])
+    try:
+        async with AsyncDatalabClient(api_key="k", base_url=_base_url(server)) as c:
+            assert await c._make_request("GET", "/x") == {"name": "café"}
+    finally:
+        await server.close()

@@ -4,7 +4,6 @@ import asyncio
 import json
 from contextlib import asynccontextmanager
 
-import ijson
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
@@ -244,7 +243,7 @@ async def test_convert_retries_interrupted_signed_stream(tmp_path, monkeypatch):
     "failure,error",
     [
         ("http400", DatalabAPIError),
-        ("invalid_json", ijson.JSONError),
+        ("invalid_json", DatalabResponseError),
         # A 200 without a status is not a connection error, so it is not retried.
         ("no_status", DatalabResponseError),
     ],
@@ -663,3 +662,32 @@ async def test_non_streamed_signed_download_timeout_is_not_retried():
                     poll_interval=0,
                 )
     assert counts["downloads"] == 1
+
+
+@pytest.mark.asyncio
+async def test_streamed_poll_html_raises_response_error(tmp_path):
+    # A sign-in page answers the poll with HTML after a redirect.
+    async def submit(request):
+        await request.read()
+        return web.json_response(
+            {"success": True, "request_id": "local", "request_check_url": "/check"}
+        )
+
+    async def check(request):
+        return web.Response(text="<html>Sign in</html>", content_type="text/html")
+
+    app = web.Application()
+    app.router.add_post("/api/v1/convert", submit)
+    app.router.add_get("/check", check)
+    async with TestServer(app) as server:
+        async with AsyncDatalabClient(
+            api_key="local-test-only", base_url=str(server.make_url(""))
+        ) as client:
+            with pytest.raises(DatalabResponseError, match="got text/html"):
+                await client.convert(
+                    file_url="https://example.invalid/local.pdf",
+                    options=ConvertOptions(mode="balanced"),
+                    stream_response_to=tmp_path / "result.json",
+                    max_polls=1,
+                    poll_interval=0,
+                )

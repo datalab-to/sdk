@@ -320,6 +320,28 @@ def _api_error_from_body(
     return error
 
 
+async def _read_json(response: aiohttp.ClientResponse) -> Any:
+    """The JSON body of a successful response, or None for an empty body.
+
+    A body that is not JSON, such as a proxy's or a sign-in page's HTML,
+    raises DatalabResponseError instead of a bare JSONDecodeError.
+    """
+    try:
+        return await response.json(content_type=None)
+    except ValueError as e:
+        raise _not_json_error(response) from e
+
+
+def _not_json_error(response: aiohttp.ClientResponse) -> DatalabResponseError:
+    content_type = response.headers.get("Content-Type") or "no content type"
+    return DatalabResponseError(
+        f"Expected JSON from {response.url.host}, got {content_type} "
+        f"(HTTP {response.status}). A proxy, firewall or sign-in page may be "
+        "between you and the Datalab API.",
+        response.status,
+    )
+
+
 def _warn_custom_processor_management(name: str) -> None:
     """The /api/v1/custom_processors management routes are deprecated, and their sunset date has passed."""
     warnings.warn(
@@ -547,7 +569,7 @@ class AsyncDatalabClient:
                         response.reason,
                         response.headers.get("Retry-After"),
                     )
-                return await response.json(content_type=None)
+                return await _read_json(response)
         except asyncio.TimeoutError:
             raise DatalabTimeoutError(f"Request timed out after {self.timeout} seconds")
         except aiohttp.ClientError as e:
@@ -673,7 +695,7 @@ class AsyncDatalabClient:
                             resp.reason,
                             resp.headers.get("Retry-After"),
                         )
-                    return await resp.json(content_type=None)
+                    return await _read_json(resp)
         except asyncio.TimeoutError:
             raise DatalabTransferTimeoutError(
                 f"Result download timed out after {self.timeout} seconds"
@@ -784,6 +806,8 @@ class AsyncDatalabClient:
                     del events[:]
                 parser.close()
                 poll.feed(events)
+            except ijson.JSONError as e:
+                raise _not_json_error(resp) from e
             except asyncio.TimeoutError:
                 # The API sends status near the start of the body. A finished
                 # result that times out would time out again, so it is not

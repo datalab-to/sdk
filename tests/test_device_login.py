@@ -101,6 +101,37 @@ def test_device_login_errors(error, message):
         server.close()
 
 
+@pytest.mark.parametrize("status", [200, 401])
+def test_device_login_html_page_names_the_host(status):
+    # A sign-in page in front of the API answers with HTML: 200 after a
+    # redirect, or 401 from a proxy.
+    class Html(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            data = b"<html>Sign in</html>"
+            self.send_response(status)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    httpd = HTTPServer(("127.0.0.1", 0), Html)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        with pytest.raises(DatalabAPIError, match="got text/html") as info:
+            auth.device_login(
+                host=f"http://127.0.0.1:{httpd.server_address[1]}",
+                open_browser=False,
+                sleep=lambda s: None,
+            )
+    finally:
+        httpd.shutdown()
+    assert "127.0.0.1" in str(info.value)
+    assert info.value.status_code == status
+
+
 def test_save_load_delete_key(config_home):
     path = auth.save_api_key("key_abc", "https://www.datalab.to", "Acme")
     assert path == config_home / "datalab" / "config.json"

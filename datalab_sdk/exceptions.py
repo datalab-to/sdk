@@ -127,7 +127,8 @@ class DatalabProcessingError(DatalabAPIError):
 
 
 class DatalabResponseError(DatalabAPIError):
-    """The API sent a status response the SDK cannot read: invalid JSON, no
+    """The API sent a response the SDK cannot read: a successful response
+    that is not JSON, such as a sign-in page's HTML after a redirect, or a status response with no
     status, a compressed body, or more than check_status() reads before a
     finished status. status_code is the HTTP status of that response.
     """

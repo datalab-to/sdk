@@ -4,6 +4,16 @@ The newest release is at the top. Each export to this repository uses the
 top section as its commit message. Head each section
 `## <version> - <YYYY-MM-DD>`, with the date the release reached PyPI (UTC).
 
+## 0.19.1 - 2026-12-18
+
+Fixed:
+
+- A successful response that is not JSON, such as a sign-in page's HTML after
+  a redirect, raises `DatalabResponseError` (a `DatalabAPIError`) that names
+  the host and content type, instead of a bare JSON parse error. Error
+  statuses still raise the error for their status. `datalab login` raises a
+  `DatalabAPIError` with the same message for any reply that is not JSON.
+
 ## 0.19.0 - 2026-12-14
 
 Added:
