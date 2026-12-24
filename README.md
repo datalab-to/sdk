@@ -111,7 +111,7 @@ for field in result.extracted_fields():
 
 Standalone `extracted_data()` and `extracted_fields()` functions are also exported from `datalab_sdk` for pipeline step dicts and raw API responses.
 
-Parsing on `/extract` is managed automatically (`fast` parsing in the US and for `fast`/`turbo`; `accurate` parsing for EU `balanced`/`accurate` on the legacy pipeline; or reuses the parse from `checkpoint_id`). To control the parse mode directly, use a Convert -> Extract pipeline or pass a `checkpoint_id` from `convert()`.
+Parsing on `/extract` is managed automatically (or reuses the parse from `checkpoint_id`). To control the parse mode directly, use a Convert -> Extract pipeline or pass a `checkpoint_id` from `convert()`.
 
 **Open beta (SDK 0.9.2):** set `citation_granularity="phrase"` in
 `ExtractOptions` for matching words, offsets and match scores. A citation includes

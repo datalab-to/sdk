@@ -148,10 +148,8 @@ class ConvertOptions(ProcessingOptions):
 class ExtractOptions(ProcessingOptions):
     """Options for structured data extraction via the /extract endpoint.
 
-    Parsing on /extract is managed automatically ("fast" in the US and for
-    fast/turbo extraction; "accurate" for EU balanced/accurate on the legacy
-    pipeline; or reuses the parse from `checkpoint_id`). `mode` is deprecated
-    and ignored.
+    Parsing on /extract is managed automatically (or reuses the parse from
+    `checkpoint_id`). `mode` is deprecated and ignored.
     """
 
     page_schema: str = (
@@ -185,9 +183,9 @@ class ExtractOptions(ProcessingOptions):
         if name == "mode" and value is not None:
             _warn_outside_sdk(
                 "ExtractOptions.mode is deprecated and ignored: parsing on "
-                "/extract is managed automatically (fast in the US; accurate "
-                "for EU balanced/accurate). Use a Convert -> Extract pipeline "
-                "or pass a checkpoint_id from convert() to control the parse.",
+                "/extract is managed automatically. Use a Convert -> Extract "
+                "pipeline or pass a checkpoint_id from convert() to control "
+                "the parse.",
                 DeprecationWarning,
             )
         super().__setattr__(name, value)
